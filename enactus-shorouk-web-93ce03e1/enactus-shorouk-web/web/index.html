@@ -5,8 +5,8 @@
 <meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/>
 <meta content="noindex,nofollow" name="robots"/><meta content="#7A0F0E" name="theme-color"/>
 <title data-en="Enactus Shorouk | Team workspace">Enactus Shorouk | مساحة شغل الفريق</title>
-<link href="/favicon.svg" rel="icon" type="image/svg+xml"/><link href="/app.css?v=1.2" rel="stylesheet"/>
-<script defer="" src="/app.js"></script>
+<link href="/favicon.svg" rel="icon" type="image/svg+xml"/><link href="/app.css?v=1.3" rel="stylesheet"/>
+<script defer="" src="/app.js?v=1.3"></script>
 </head>
 <body>
 <section class="login-view" id="loginView">
@@ -23,9 +23,9 @@
 <p class="side-caption"><span data-en="Workspace">مساحة الشغل</span></p>
 <nav aria-label="أقسام التطبيق" data-en-aria-label="App sections" id="nav">
 <button aria-current="page" data-panel="team" type="button"><span aria-hidden="true" class="nav-icon">01</span> <span data-en="AI team">فريق الشغل</span></button>
-<button data-panel="research" type="button"><span aria-hidden="true" class="nav-icon">02</span> <span data-en="Research">بحث ومراجع</span></button>
-<button data-panel="feedback" type="button"><span aria-hidden="true" class="nav-icon">03</span> <span data-en="Group feedback">كلام من الجروبات</span></button>
-<button data-panel="history" type="button"><span aria-hidden="true" class="nav-icon">04</span> <span data-en="History">السجل</span></button>
+<button data-panel="research" type="button"><span aria-hidden="true" class="nav-icon">02</span> <span data-en="Research">بحث ومراجع</span></button><button data-panel="scout" type="button"><span aria-hidden="true" class="nav-icon">03</span> <span data-en="Project Scout">استكشاف المشاريع</span></button>
+<button data-panel="feedback" type="button"><span aria-hidden="true" class="nav-icon">04</span> <span data-en="Group feedback">كلام من الجروبات</span></button>
+<button data-panel="history" type="button"><span aria-hidden="true" class="nav-icon">05</span> <span data-en="History">السجل</span></button>
 </nav>
 <div class="side-foot"><p><span class="side-dot"></span><span id="hostLabel"><span data-en="On your device">على جهازك</span></span></p><button class="quiet" id="logout" type="button"><span data-en="Sign out">تسجيل خروج</span> <span aria-hidden="true">↗</span></button></div>
 </aside>
@@ -41,17 +41,48 @@
 <button class="primary" type="submit"><span data-en="Run the team">شغّل الفريق</span> <span aria-hidden="true" class="action-arrow">←</span></button><p class="status" id="teamState" role="status"></p>
 </form>
 </section>
-<aside class="card roster"><div class="card-head"><div><p class="eyebrow"><span data-en="Team structure">الهيراركي</span></p><h2><span data-en="Meet the team">من جوه الفريق</span></h2></div><span class="index-tag" dir="ltr">TEAM / 05</span></div><div class="boss"><span class="role-code">00</span><div><strong><span data-en="Coordinator">المدير</span></strong><p><span data-en="Plans the work and combines results">خطة الشغل وتجميع النتايج</span></p></div></div><ol id="roster"></ol></aside>
+<aside class="card roster"><div class="card-head"><div><p class="eyebrow"><span data-en="Team structure">الهيراركي</span></p><h2><span data-en="Meet the team">من جوه الفريق</span></h2></div><span class="index-tag" dir="ltr">TEAM / 05</span></div><div class="boss"><span class="role-code">00</span><div><strong><span data-en="Coordinator">المدير</span></strong><p><span data-en="Plans the work and combines results">خطة الشغل وتجميع النتايج</span></p></div></div><ol id="roster"></ol><div class="scout-entry"><div><strong data-en="Project Scout">استكشاف المشاريع</strong><p data-en="Patents, public evidence and a preliminary needs assessment.">براءات، أدلة عامة وتقييم احتياج أولي.</p></div><button class="secondary" data-open-scout="" type="button"><span data-en="Open Scout">افتح الاستكشاف</span></button></div></aside>
 </div>
 <div class="results" hidden="" id="teamOutput"></div>
 </section>
 <section class="panel" hidden="" id="researchPanel">
-<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="02 / Research">٠٢ / بحث ومراجع</span></p><h1><span data-en="Start with sources.">ابدأ بالمصادر.</span></h1><p><span data-en="Find academic papers in">ابحث عن ورق علمي في</span> <bdi>Crossref</bdi> <span data-en="and general background in">وخلفية عامة في</span> <bdi>Wikipedia</bdi><span data-en=". Results link to real sources, but do not review the full paper.">. النتائج فيها روابط فعلية، بس مش مراجعة لنص البحث الكامل.</span></p></div></header>
+<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="02 / Research">٠٢ / بحث ومراجع</span></p><h1><span data-en="Start with sources.">ابدأ بالمصادر.</span></h1><p><span data-en="Find academic papers in">ابحث عن ورق علمي في</span> <bdi>Crossref</bdi> <span data-en="and general background in">وخلفية عامة في</span> <bdi>Wikipedia</bdi><span data-en=". Results link to real sources, but do not review the full paper.">. النتائج فيها روابط فعلية، بس مش مراجعة لنص البحث الكامل.</span></p></div></header><div class="scout-entry"><div><strong data-en="Project Scout">استكشاف المشاريع</strong><p data-en="Patents, public evidence and a preliminary needs assessment.">براءات، أدلة عامة وتقييم احتياج أولي.</p></div><button class="secondary" data-open-scout="" type="button"><span data-en="Open Scout">افتح الاستكشاف</span></button></div>
 <section class="card standalone"><h2><span data-en="New search">بحث جديد</span></h2><form id="researchForm"><label for="researchText"><span data-en="Public search terms">كلمات البحث العامة</span></label><input data-en-placeholder="Example: food waste in Egyptian universities" dir="auto" id="researchText" maxlength="180" minlength="2" placeholder="مثال: food waste in Egyptian universities" required="" type="search"/><p class="hint"><span data-en="Try English keywords for more academic results. Search terms are sent to both sources. Do not include names or private information.">جرّب كلمات إنجليزي لو عايز نتائج أكاديمية أكتر. الكلمات بتتبعت للمصدرين، متكتبش أسماء ناس أو بيانات خاصة.</span></p><label class="check"><input id="saveResearch" type="checkbox"/> <span data-en="Save the search and results to history">احفظ البحث والنتيجة في السجل</span></label><button class="primary" type="submit"><span data-en="Find sources">دور على مراجع</span> <span aria-hidden="true" class="action-arrow">←</span></button><p class="status" id="researchState" role="status"></p></form></section>
 <div class="results" hidden="" id="researchOutput"></div>
 </section>
-<section class="panel" hidden="" id="feedbackPanel">
-<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="03 / Group feedback">٠٣ / كلام من الجروبات</span></p><h1><span data-en="Listen before choosing a solution.">اسمع قبل ما تختار الحل.</span></h1><p><span data-en="Find recurring concerns in sample comments. This is not a survey and does not show how common the problem is in the wider community.">لخّص اللي بيتكرر في عينة تعليقات. ده مش استطلاع رأي ومش دليل على حجم المشكلة في المجتمع.</span></p></div></header>
+<section class="panel" hidden="" id="scoutPanel">
+<header class="hero compact scout-hero">
+<div class="hero-copy"><p class="eyebrow"><span data-en="03 / PROJECTS">٠٣ / المشاريع</span></p><h1><span data-en="Project Scout">استكشاف المشاريع</span></h1>
+<p><span data-en="Test a community need before choosing a solution. Review patent publications, local reporting and public post leads in one place.">اختبر احتياج المجتمع قبل ما تختار حل. شوف براءات وأخبار ولينكات بوستات عامة مرتبطة بالموضوع في مكان واحد.</span></p></div>
+</header>
+<section class="card standalone scout-compose">
+<div class="card-head"><div><p class="eyebrow"><span data-en="Discovery desk">مكتب الاستكشاف</span></p><h2><span data-en="Start with a problem">ابدأ بالمشكلة</span></h2></div><span class="index-tag" dir="ltr">SCOUT / 03</span></div>
+<form id="scoutForm">
+<label for="scoutText"><span data-en="Idea or problem">الفكرة أو المشكلة</span></label>
+<textarea data-en-placeholder="Example: recurring water outages or a water leak detector" dir="auto" id="scoutText" maxlength="260" minlength="2" placeholder="مثال: انقطاع المياه المتكرر أو جهاز لاكتشاف التسريب" required="" rows="3"></textarea>
+<div class="scout-options">
+<div><label for="scoutPlace"><span data-en="City or country">المدينة أو البلد</span> <small data-en="Optional">اختياري</small></label>
+<input data-en-placeholder="Example: Cairo" dir="auto" id="scoutPlace" maxlength="80" placeholder="مثال: القاهرة"/></div>
+<aside class="scout-scope" role="note"><strong data-en="What counts as evidence?">إيه اللي يعتبر دليل؟</strong><p data-en="A patent is prior art, not demand. A search snippet is a lead, not a verified complaint. This tool does not open private groups.">البراءة بتوضح فكرة سابقة، مش حجم الاحتياج. نتيجة البحث دليل مبدئي، مش شكوى مؤكدة. مفيش دخول لجروبات خاصة.</p></aside>
+</div>
+<details class="detail scout-manual">
+<summary data-en="Add public post links you already found (optional)">ضيف لينكات بوستات عامة لقيتها بنفسك (اختياري)</summary>
+<label for="scoutLinks"><span data-en="Direct Facebook, Instagram or Reddit links, one per line, up to five">لينكات مباشرة من Facebook أو Instagram أو Reddit، كل لينك في سطر، بحد أقصى ٥</span></label>
+<textarea dir="ltr" id="scoutLinks" maxlength="8000" rows="2"></textarea>
+</details>
+<aside class="privacy-note" role="note"><strong data-en="Use only a general research topic">اكتب موضوع عام بس</strong>
+<p data-en="Search terms go to public search providers. If you turn on AI, Gemini receives your prompt and anonymized search signals, not social post text or URLs. Do not submit personal, sensitive or confidential information.">كلمات البحث بتروح لمزوّدي البحث. لو شغّلت AI، Gemini بيشوف طلبك وإشارات بحث من غير بيانات تعريفية، مش نصوص أو لينكات البوستات. متحطّش بيانات شخصية أو حساسة أو سرية.</p>
+<a data-en="Gemini terms" href="https://ai.google.dev/gemini-api/terms" rel="noopener noreferrer" target="_blank">شروط Gemini</a>
+</aside>
+<div class="check-group"><label class="check"><input checked="" id="scoutAI" type="checkbox"/><span data-en="Use Gemini for a source-linked assessment (falls back if unavailable)">استخدم Gemini عشان يكتب تقييم بمصادر، ولو مش متاح نعرض تقييم أساسي</span></label>
+<label class="check"><input id="scoutConsent" required="" type="checkbox"/><span data-en="I removed personal and confidential details and agree to send this topic to the search providers and, if selected, Gemini.">شلت البيانات الشخصية والسرية وموافق إن الموضوع يروح لمزوّدي البحث، ولـ Gemini لو اخترته.</span></label></div>
+<button class="primary" type="submit"><span data-en="Scout this problem">استكشف المشكلة</span> <span aria-hidden="true" class="action-arrow">←</span></button>
+<p class="status" id="scoutState" role="status"></p>
+</form>
+</section>
+<div class="results" hidden="" id="scoutOutput"></div>
+</section><section class="panel" hidden="" id="feedbackPanel">
+<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="04 / Group feedback">٠٤ / كلام من الجروبات</span></p><h1><span data-en="Listen before choosing a solution.">اسمع قبل ما تختار الحل.</span></h1><p><span data-en="Find recurring concerns in sample comments. This is not a survey and does not show how common the problem is in the wider community.">لخّص اللي بيتكرر في عينة تعليقات. ده مش استطلاع رأي ومش دليل على حجم المشكلة في المجتمع.</span></p></div></header>
 <section class="card standalone"><h2><span data-en="Analyze comments">حلّل التعليقات</span></h2><form id="feedbackForm"><label for="feedbackText"><span data-en="One comment per line">كل تعليق في سطر</span></label><textarea data-en-placeholder="Example: There is no nearby drop-off point for plastic.
 Plastic gets mixed with other trash.
 We would use a nearby drop-off point." dir="auto" id="feedbackText" maxlength="10000" minlength="2" placeholder="مثال: مفيش مكان قريب لتسليم البلاستيك.
@@ -60,10 +91,10 @@ We would use a nearby drop-off point." dir="auto" id="feedbackText" maxlength="1
 <div class="results" hidden="" id="feedbackOutput"></div>
 </section>
 <section class="panel" hidden="" id="historyPanel">
-<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="04 / History">٠٤ / السجل</span></p><h1><span data-en="Pick up where you left off.">ارجع للشغل اللي فات.</span></h1><p><span data-en="Your last 25 saved requests or searches. Group feedback is not saved here.">آخر ٢٥ طلب أو بحث اخترت تحفظهم. تحليل التعليقات مش بيتحفظ هنا.</span></p></div></header>
+<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="05 / History">٠٥ / السجل</span></p><h1><span data-en="Pick up where you left off.">ارجع للشغل اللي فات.</span></h1><p><span data-en="Your last 25 saved requests or searches. Group feedback is not saved here.">آخر ٢٥ طلب أو بحث اخترت تحفظهم. تحليل التعليقات مش بيتحفظ هنا.</span></p></div></header>
 <section class="card standalone"><div class="card-head"><div><h2><span data-en="Saved work">الطلبات المحفوظة</span></h2><p class="hint" id="historyMode"></p></div><button class="secondary" id="clearHistory" type="button"><span data-en="Clear history">امسح السجل</span></button></div><p class="status" id="historyState" role="status"></p><div id="historyList"></div></section>
 </section>
-<footer class="page-footer"><span><span data-en="Internal team workspace">مساحة داخلية للفريق</span></span><span dir="ltr">ENACTUS SHOROUK / v1.2</span></footer>
+<footer class="page-footer"><span><span data-en="Internal team workspace">مساحة داخلية للفريق</span></span><span dir="ltr">ENACTUS SHOROUK / v1.3</span></footer>
 </main>
 </div>
 </body></html>

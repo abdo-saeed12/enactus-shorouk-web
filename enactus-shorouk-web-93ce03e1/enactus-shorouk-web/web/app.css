@@ -320,3 +320,29 @@ input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-
   .roster ol { grid-template-columns: 1fr; }
   .card-head { flex-wrap: wrap; }
 }
+
+/* Project Scout */
+.scout-entry { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; margin-block-end:15px; background:#f4e9d2; color:var(--ink); border:1px solid var(--brass); border-inline-start:3px solid var(--brass); }
+.scout-entry strong { color:var(--wine); font-weight:700; }
+.scout-entry p, .scout-scope p { color:var(--stone); font-size:14px; }
+.scout-entry .secondary { flex-shrink:0; }
+.roster .scout-entry { margin-block:14px 0; flex-wrap:wrap; }
+.scout-options { display:grid; grid-template-columns:minmax(180px,1fr) minmax(180px,1.35fr); align-items:center; gap:15px; margin-block:12px; }
+.scout-scope { padding:9px 12px; border:1px solid var(--soft-brass); background:var(--paper-raised); }
+.scout-scope strong { color:var(--wine); }
+.scout-manual { border-block:1px solid var(--soft-brass); }
+.scout-manual textarea { min-height:60px; }
+.scout-coverage, .scout-links, .scout-citations { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin-block:10px 4px; }
+.scout-coverage span, .scout-citations a, .scout-links a { display:inline-block; padding:4px 8px; color:var(--wine); background:var(--paper-raised); border:1px solid var(--soft-brass); font-size:13px; }
+.scout-citations a, .scout-links a { min-height:36px; }
+.scout-method { display:inline-block; margin-block-start:7px; padding:4px 8px; color:var(--wine); background:#fff0c4; font-size:13px; font-weight:600; }
+.scout-finding { margin-block-start:12px; border-block-start:1px solid var(--soft-brass); padding-block-start:9px; }
+.scout-finding h3 { color:var(--wine); }
+.scout-finding .output-text { margin-block-start:4px; }
+.search-lane:not(:last-child) { border-block-end:1px solid var(--soft-brass); margin-block-end:13px; padding-block-end:10px; }
+@media(max-width:650px) {
+ .scout-options { grid-template-columns:1fr; }
+ .scout-entry { flex-wrap:wrap; }
+ .sidebar nav [data-panel=history] { grid-column:1/-1; }
+ .scout-citations a, .scout-links a { min-height:44px; }
+}

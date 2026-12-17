@@ -1,6 +1,7 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
-const modes = ['team', 'research', 'feedback', 'history'];
+const jobModes = ['team', 'research', 'scout', 'feedback'];
+const modes = [...jobModes, 'history'];
 const allowedHosts = new Set(['doi.org', 'en.wikipedia.org', 'ar.wikipedia.org']);
 let current = null;
 let active = null;
@@ -40,7 +41,7 @@ function applyLanguage() {
   });
   if (current) {
     fillShell(current);
-    for (const mode of modes.slice(0, 3)) {
+    for (const mode of jobModes) {
       if (latest[mode]) render($(mode + 'Output'), mode, latest[mode]);
       const state = latest[mode]?.status;
       status(mode + 'State', state === 'done' ? tr('النتيجة جاهزة تحت.', 'Results are ready below.') :
@@ -93,7 +94,7 @@ function lock(message = '') {
   sessionStorage.removeItem('enactusJob');
   $('appView').hidden = true;
   $('loginView').hidden = false;
-  for (const mode of modes.slice(0, 3)) {
+  for (const mode of jobModes) {
     delete latest[mode];
     $(mode + 'Form').reset();
     const out = $(mode + 'Output');
@@ -144,7 +145,7 @@ function enter(session) {
   if (previous) {
     try {
       const job = JSON.parse(previous);
-      if (modes.slice(0, 3).includes(job.mode) && /^[A-Za-z0-9_-]{20}$/.test(job.id)) {
+      if (jobModes.includes(job.mode) && /^[A-Za-z0-9_-]{20}$/.test(job.id)) {
         show(job.mode, false);
         watch(job.id, job.mode);
       }
@@ -161,6 +162,10 @@ function show(mode, scroll = true) {
   if (scroll) window.scrollTo(0, 0);
   if (mode === 'history') history();
 }
+
+document.querySelectorAll('[data-open-scout]').forEach(button => button.addEventListener('click', () => {
+  show('scout'); $('scoutText').focus({preventScroll:true});
+}));
 
 function syncChecks() {
   const demo = $('demo').checked;
@@ -231,11 +236,121 @@ function details(title, text, open = false) {
   return row;
 }
 
+function scoutURL(raw, lane) {
+  try {
+    const u = new URL(raw);
+    const host = u.hostname;
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return null;
+    if (lane === 'patents' && host === 'patents.google.com' && u.pathname.startsWith('/patent/')) return u;
+    if (lane === 'news' && host === 'news.google.com' && u.pathname.startsWith('/rss/articles/')) return u;
+    if (lane === 'search' && host === 'www.bing.com' && u.pathname === '/search') return u;
+    if (lane === 'lookup' && ((host === 'patents.google.com' && u.pathname === '/') || (host === 'news.google.com' && u.pathname === '/search'))) return u;
+    if (lane === 'social' && /^(?:(?:www|m|old|mbasic)\.)?(?:reddit\.com|facebook\.com|instagram\.com)$/.test(host)) return u;
+  } catch {}
+  return null;
+}
+
+function scoutLink(url, label) {
+  const a = widget('a', '', label);
+  a.href = url.href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.dir = 'auto';
+  return a;
+}
+
+function scoutResult(container, data) {
+  if (!data?.groups) return;
+  const categories = [
+    ['patents', tr('براءات وحلول سابقة', 'Patents and prior art'), tr('مفيش منشورات براءات رجعت للكلمات دي. جرّب وصف تقني أقصر بالإنجليزي.', 'No patent publications matched. Try a shorter English description of the technology.')],
+    ['news', tr('أخبار وتقارير', 'News and reporting'), tr('مفيش تقارير مطابقة رجعت. جرّب كلمات أبسط أو اسم المنطقة بشكل تاني.', 'No matching reports were returned. Try simpler terms or another spelling of the place.')],
+    ['social', tr('لينكات بوستات عامة', 'Public post leads'), tr('مفيش بوستات مباشرة مطابقة رجعت من البحث. ده مش معناه إن مفيش شكاوى.', 'The search returned no matching direct posts. That does not mean there are no complaints.')],
+  ];
+  const refs = new Map();
+  const evidence = card(tr('الأدلة الأولية', 'Source leads'));
+  const stats = widget('div', 'scout-coverage');
+  (data.coverage || []).forEach(s => {
+    const name = s.source === 'Manual' ? tr('لينكات مضافة يدويًا','Manually added') : s.source;
+    const value = s.status === 'ok' ? s.count : s.status === 'empty' ? tr('مفيش نتائج مطابقة','No matching results') : tr('المصدر مش متاح','Source unavailable');
+    stats.append(widget('span', '', `${name}: ${value}`));
+  });
+  evidence.append(stats);
+  for (const [key, heading, empty] of categories) {
+    const lane = widget('section', 'search-lane');
+    lane.append(widget('h3', '', heading));
+    const results = widget('div', 'source-list');
+    (data.groups[key] || []).forEach(s => {
+      const url = scoutURL(s.url,key);
+      if (!url) return;
+      const item = widget('article', 'source');
+      const label = s.title || `${s.source} · ${tr('لينك بوست ضفته بنفسك','Post link you added')}`;
+      refs.set(s.id, {url,label});
+      item.append(widget('p','source-kicker',`${s.id} / ${s.source}`), scoutLink(url,label));
+      const detail = [s.detail,s.date].filter(Boolean).join(' · ');
+      if (detail) {
+        const sub = widget('p', '', detail);
+        sub.dir = 'auto'; item.append(sub);
+      }
+      if (s.excerpt) {
+        const excerpt = widget('p', '', s.excerpt);
+        excerpt.dir='auto'; item.append(excerpt);
+      }
+      if (typeof s.place_mentioned === 'boolean') item.append(widget('p','hint',s.place_mentioned ? tr('المكان مذكور في نتيجة البحث؛ اتأكد من المصدر.', 'Place mentioned in search metadata; verify in the original.') : tr('المكان المطلوب مش مؤكد من نتيجة البحث.', 'Requested location is not confirmed by the search result.')));
+      if (key==='social') item.append(widget('p','hint',s.provided ? tr('لينك ضفته بنفسك. التطبيق مقراش البوست.', 'You provided this link. The app did not read the post.') : tr('مفهرس من بحث عام. افتح البوست واتأكد منه بنفسك.', 'Indexed by public search. Open the post and check it yourself.')));
+      results.append(item);
+    });
+    if (results.childElementCount) lane.append(results);
+    else {
+      note(lane, empty);
+      const url = scoutURL(data.manual_search?.[key], 'lookup');
+      if (url) {
+        const check = widget('div','scout-links');
+        check.append(scoutLink(url, key === 'patents' ? tr('افتح البحث على Google Patents', 'Search Google Patents directly') : tr('افتح البحث على Google News', 'Search Google News directly')));
+        lane.append(check);
+      }
+    }
+    if (key==='social') {
+      const check = widget('div','scout-links');
+      (data.searches || []).forEach(s => {
+        const url = scoutURL(s.url,'search');
+        if (url) check.append(scoutLink(url, `${tr('ابحث بنفسك:', 'Search manually:')} ${s.source}`));
+      });
+      lane.append(check);
+    }
+    evidence.append(lane);
+  }
+  if (data.assessment?.length) {
+    const assessment=card(tr('تقييم الاحتياج المبدئي','Preliminary needs assessment'));
+    assessment.append(widget('p','scout-method', data.method === 'ai' ? tr('مسودة AI للمراجعة','AI draft for review') : tr('تقييم أساسي من غير AI','Basic assessment without AI')));
+    Object.entries(data.notes || []).forEach(([, n])=>note(assessment,n));
+    const labels={signal: tr('مؤشرات على المشكلة','Signals of need'),prior_art:tr('حلول سابقة للمراجعة','Prior art to review'),gap:tr('إيه اللي لسه مش مؤكد؟','What is not established?'),next_check:tr('خطوة التحقق الميداني','Next field check')};
+    for (const f of data.assessment) {
+      const row=widget('section','scout-finding');
+      row.append(widget('h3','',labels[f.kind] || labels.gap));
+      plain(row,f.text);
+      if (f.refs?.length) {
+        const citations=widget('div','scout-citations');
+        for (const id of f.refs) {
+          const ref=refs.get(id);
+          if (ref) {
+            const a=scoutLink(ref.url,id);
+            a.title=ref.label; citations.append(a);
+          }
+        }
+        row.append(citations);
+      }
+      assessment.append(row);
+    }
+    container.append(assessment);
+  }
+  container.append(evidence);
+}
+
 function render(container, mode, job) {
   const result = job.result || {};
   container.hidden = false;
   container.replaceChildren();
-  if (job.language && job.language !== language && mode !== 'research' && (result.answer || job.outputs?.length)) {
+  if (job.language && job.language !== language && mode !== 'research' && (result.answer || result.assessment?.length || job.outputs?.length)) {
     container.append(widget('p', 'history-language', tr('النص المعروض بلغته وقت التشغيل. الطلب الجديد هيستخدم اللغة الحالية.', 'This content keeps the language it was run in. New requests use the current language.')));
   }
   if (mode === 'team') {
@@ -271,6 +386,8 @@ function render(container, mode, job) {
     if (sources?.length) sourceList(container, sources);
   } else if (mode === 'research' && result.results) {
     sourceList(container, result.results, result.unavailable, false, true);
+  } else if (mode === 'scout') {
+    scoutResult(container, result.groups ? result : job.scoutEvidence);
   } else if (mode === 'feedback' && result.terms) {
     const box = card(tr('ملخص العينة', 'Sample summary'));
     box.append(widget('p', 'hint', tr(`عدد السطور المختلفة بعد تعديل بسيط للكلمات: ${result.count}. التكرار معناه إن الكلمة ظهرت في أكتر من سطر، مش عدد أشخاص أو شكاوى مؤكدة.`, `Distinct lines after basic text normalization: ${result.count}. Repeated words appeared in multiple lines. They do not count people or verified complaints.`)));
@@ -302,7 +419,7 @@ function render(container, mode, job) {
 }
 
 function setBusy(flag) {
-  modes.slice(0, 3).forEach(mode => { $(mode + 'Form').querySelector('button[type=submit]').disabled = flag; });
+  jobModes.forEach(mode => { $(mode + 'Form').querySelector('button[type=submit]').disabled = flag; });
 }
 
 async function watch(id, mode) {
@@ -409,6 +526,12 @@ $('teamForm').addEventListener('submit', ev => {
 $('researchForm').addEventListener('submit', ev => {
   ev.preventDefault();
   submit('research', {text: $('researchText').value, save: $('saveResearch').checked});
+});
+$('scoutForm').addEventListener('submit', ev => {
+  ev.preventDefault();
+  submit('scout', {text: $('scoutText').value, place: $('scoutPlace').value,
+    links: $('scoutLinks').value.split(/\r?\n/u).map(v=>v.trim()).filter(Boolean),
+    use_ai: $('scoutAI').checked, consent: $('scoutConsent').checked});
 });
 $('feedbackForm').addEventListener('submit', ev => {
   ev.preventDefault();
