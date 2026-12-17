@@ -18,6 +18,7 @@ from localization import loc
 import research
 from research import clean
 from scout_search import configured_provider
+from spelling import OPERATOR_WORDING
 
 PLATFORMS = {'Reddit': 'reddit.com', 'Facebook': 'facebook.com', 'Instagram': 'instagram.com'}
 BACKOFF = {}
@@ -388,7 +389,7 @@ def run(data, emit):
                     'and field validation. Provide practical scope and neutral interview or measurement steps. No legal, medical, '
                     'or harmful technical instructions. Propose 3 to 6 concise findings. Output ONLY JSON: '
                     '{"findings":[{"kind":"signal|prior_art|gap|next_check","text":"short paragraph","refs":["N1","S1"]}]}. '
-                    'If tool_focus is validation, focus on disconfirming tests, corroboration and dates. If assessment, focus on who is affected, severity, frequency and current workarounds without inventing any. Include a gap and next_check. Cite available IDs for evidence. No URLs in text.'),
+                    'If tool_focus is validation, focus on disconfirming tests, corroboration and dates. If assessment, focus on who is affected, severity, frequency and current workarounds without inventing any. Include a gap and next_check. Cite available IDs for evidence. No URLs in text.') + OPERATOR_WORDING,
                     json.dumps({'operator_problem':query,'place_requested':place,'search_signals':metadata,'tool_focus':focus},ensure_ascii=False))
                 parsed = safe_rows(cli.extract_json(result),groups,lang)
                 if parsed: assessment, method = parsed, 'ai'

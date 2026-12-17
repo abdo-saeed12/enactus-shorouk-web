@@ -20,6 +20,7 @@ import ai
 import pipeline
 import research
 import scout
+import spelling
 import workspace_tools
 from localization import langcode, loc
 
@@ -130,7 +131,7 @@ class App(ThreadingHTTPServer):
                 for old, _ in sorted(self.jobs.items(), key=lambda kv: kv[1]['expires'])[:-19]:
                     self.jobs.pop(old, None)
             self.jobs[ident] = {'sid': sid, 'mode': mode, 'language': lang, 'status': 'running', 'progress': loc(lang, 'الطلب بدأ…', 'Request started…'),
-                                'expires': monotonic() + JOB_SECONDS}
+                                'corrections': data.get('corrections', []), 'expires': monotonic() + JOB_SECONDS}
         Thread(target=self.run, args=(ident, mode, data), daemon=True).start()
         return ident
 
@@ -162,7 +163,7 @@ class App(ThreadingHTTPServer):
             job.update(status=('error' if error else 'done'), result=result, error=error,
                        expires=monotonic() + JOB_SECONDS, progress=(loc(lang, 'وقف', 'Stopped') if error else loc(lang, 'خلص', 'Done')))
             if not error and mode in ('team','research') and data.get('save'):
-                entry = {'id': ident, 'mode': mode, 'language': lang, 'at': int(time()), 'text': data['text'], 'result': result}
+                entry = {'id': ident, 'mode': mode, 'language': lang, 'at': int(time()), 'text': data.get('original_text',data['text']), 'corrections': data.get('corrections',[]), 'result': result}
                 try:
                     self.store_history((self.history + [entry])[-25:])
                 except OSError:
@@ -394,6 +395,14 @@ def validate(data, lang='ar'):
             raise ValueError(loc(lang, 'أكّد إن الموضوع من غير بيانات شخصية أو سرية قبل البحث.',
                                  'Confirm the topic contains no personal or confidential information before searching.'))
         params.update(place=place.strip(),links=links,use_ai=data.get('use_ai') is True,focus=focus,save=False)
+    # Keep group comments and the material pasted into the HR feedback tool unchanged.
+    if mode != 'feedback' and not (mode == 'unit' and params.get('tool') == 'feedback'):
+        params['original_text'] = params['text']
+        params['text'], corrections = spelling.correct(params['text'])
+        if mode == 'team' and params.get('query'):
+            params['query'], query_hints = spelling.correct(params['query'])
+            corrections = (corrections + [item for item in query_hints if item not in corrections])[:10]
+        params['corrections'] = corrections
     return mode, params
 
 

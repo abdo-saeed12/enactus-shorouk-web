@@ -8,6 +8,7 @@ import ai
 import main as cli
 import research
 from localization import loc
+from spelling import OPERATOR_WORDING
 
 AGENTS = {
     'hr': ('HR', 'مقابلات، Rubric، ومراجعة بشرية'),
@@ -41,7 +42,7 @@ RULES = (
     'final decision with a human. Never guess facts or URLs. Cite only available [S#] source IDs; '
     'a result title/abstract is not verification of the full study. Distinguish evidence, assumptions '
     'and recommendations. If evidence is insufficient, say so. '
-)
+) + OPERATOR_WORDING
 
 
 EN_WRITER = (

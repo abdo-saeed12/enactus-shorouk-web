@@ -450,6 +450,18 @@ function render(container, mode, job) {
   const result = job.result || {};
   container.hidden = false;
   container.replaceChildren();
+  if (job.corrections?.length) {
+    const corrections = widget('div','result-note');
+    corrections.append(widget('strong','',tr('فهمنا المصطلحات دي بالشكل ده:', 'Interpreted these terms as:')));
+    const list=widget('ul','term-list');
+    job.corrections.forEach(pair=>{
+      const line=widget('li');
+      line.append(widget('bdi','',pair.from),document.createTextNode(tr(' ← ',' → ')),widget('bdi','',pair.to));
+      list.append(line);
+    });
+    corrections.append(list);
+    container.append(corrections);
+  }
   if (job.language && job.language !== language && mode !== 'research' && (result.answer || result.assessment?.length || job.outputs?.length)) {
     container.append(widget('p', 'history-language', tr('النص المعروض بلغته وقت التشغيل. الطلب الجديد هيستخدم اللغة الحالية.', 'This content keeps the language it was run in. New requests use the current language.')));
   }
@@ -628,7 +640,7 @@ async function history() {
       const rendered = widget('div', 'results');
       detail.append(summary, widget('p', 'hint', date));
       plain(detail, entry.text);
-      render(rendered, entry.mode, {result: entry.result, language: entry.language || 'ar'});
+      render(rendered, entry.mode, {result: entry.result, language: entry.language || 'ar', corrections:entry.corrections});
       detail.append(rendered);
       list.append(detail);
     }
