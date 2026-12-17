@@ -15,6 +15,7 @@ from xml.etree import ElementTree as ET
 import ai
 import main as cli
 from localization import loc
+import research
 from research import clean
 from scout_search import configured_provider
 
@@ -277,7 +278,7 @@ def safe_rows(rows, groups, lang):
     return out if required.issubset(row['kind'] for row in out) else []
 
 
-def basic(groups, lang):
+def basic(groups, lang, focus):
     rows = []
     if any(groups.get(c) for c in ('news','social','web')):
         refs = [r['id'] for r in (groups['social'][:2]+groups['news'][:2]+groups.get('web',[])[:2])]
@@ -294,11 +295,19 @@ def basic(groups, lang):
         {'kind':'next_check','refs':[],'text':loc(lang,
         'اختار منطقة واحدة وفئة واحدة، وقابل ٥ أشخاص بأسئلة مفتوحة عن آخر مرة حصلت المشكلة وتأثيرها. قارن الكلام بسجل جهة محلية أو ملاحظات ميدانية قبل اختيار حل.',
         'Pick one area and group. Interview five people using open questions about the last time it happened and its impact. Compare their answers with local records or field observations before choosing a solution.') }])
+    if focus == 'validation':
+        rows[-1]['text'] = loc(lang, 'اتأكد من نفس المكان والفترة بمصدرين مستقلين. اسأل الناس عن آخر مرة حصلت المشكلة، وسجّل إمتى حصلت من غير ما تفترض سببها.', 'Check the same area and time against two independent sources. Ask residents about the most recent occurrence and record when it happened without assuming its cause.')
+    elif focus == 'assessment':
+        rows[-1]['text'] = loc(lang, 'اسأل مين بيتأثر، قد إيه المشكلة بتتكرر، تأثيرها، وإيه البدائل اللي الناس بتجربها. رتّب الاحتياجات بعد ما تجمع الإجابات.', 'Ask who is affected, how often, what the impact is, and what workarounds people already use. Rank needs only after collecting the answers.')
     return rows
 
 
 def run(data, emit):
     lang, query, place = data['language'], data['text'], data['place']
+    focus=data.get('focus','scout')
+    if focus=='research':
+        emit('progress',loc(lang,'بندور على مراجع للمشروع…','Looking for project research sources…'))
+        return {'kind':'research', **research.search((query+' '+place).strip()[:180],lang)}
     target, location = terms(query), terms(place)
     if not target:
         raise ValueError(loc(lang,'اكتب كلمتين أو أكتر عن المشكلة نفسها.','Enter at least two words about the problem itself.'))
@@ -360,7 +369,7 @@ def run(data, emit):
     manual_search = {'patents': 'https://patents.google.com/?'+urlencode({'q':query}),
                      'news': 'https://news.google.com/search?'+urlencode({'q': (query+' '+place).strip()})}
     emit('scoutEvidence', {'groups':public,'coverage':coverage,'searches':searches,'manual_search':manual_search})
-    notes = []; assessment = basic(groups,lang); method = 'basic'
+    notes = []; assessment = basic(groups,lang,focus); method = 'basic'
     if data['use_ai']:
         if not any(groups.values()):
             notes.append(loc(lang,'مفيش أدلة كفاية لملخص AI مرتبط بمصادر.','No source leads were found, so there is not enough evidence for an AI assessment.'))
@@ -379,11 +388,11 @@ def run(data, emit):
                     'and field validation. Provide practical scope and neutral interview or measurement steps. No legal, medical, '
                     'or harmful technical instructions. Propose 3 to 6 concise findings. Output ONLY JSON: '
                     '{"findings":[{"kind":"signal|prior_art|gap|next_check","text":"short paragraph","refs":["N1","S1"]}]}. '
-                    'Include a gap and next_check. Cite available IDs for evidence. No URLs in text.'),
-                    json.dumps({'operator_problem':query,'place_requested':place,'search_signals':metadata},ensure_ascii=False))
+                    'If tool_focus is validation, focus on disconfirming tests, corroboration and dates. If assessment, focus on who is affected, severity, frequency and current workarounds without inventing any. Include a gap and next_check. Cite available IDs for evidence. No URLs in text.'),
+                    json.dumps({'operator_problem':query,'place_requested':place,'search_signals':metadata,'tool_focus':focus},ensure_ascii=False))
                 parsed = safe_rows(cli.extract_json(result),groups,lang)
                 if parsed: assessment, method = parsed, 'ai'
                 else: notes.append(loc(lang,'رد الـ AI مكنش مرتبط بالأدلة بالشكل المطلوب. عرضنا تقييم أساسي.','The AI output did not meet the citation rules. Showing the basic assessment.'))
             except Exception:  # Model failures must leave the sources and basic assessment usable.
                 notes.append(loc(lang,'ملخص Gemini مش متاح دلوقتي. لينكات البحث والتقييم الأساسي موجودين.','Gemini is unavailable. The source links and basic assessment are still available.'))
-    return {'groups':public,'coverage':coverage,'searches':searches,'manual_search':manual_search,'assessment':assessment,'method':method,'notes':notes}
+    return {'groups':public,'coverage':coverage,'searches':searches,'manual_search':manual_search,'assessment':assessment,'method':method,'notes':notes,'focus':focus}

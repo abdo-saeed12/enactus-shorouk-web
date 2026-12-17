@@ -1,7 +1,15 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
-const jobModes = ['team', 'research', 'scout', 'feedback'];
-const modes = [...jobModes, 'history'];
+const jobModes = ['team', 'research', 'scout', 'feedback', 'unit'];
+const unitAreas=['branding','prfr','presentation','hr'];
+const modes=['team','scout',...unitAreas,'history','research','feedback'];
+const chatModes=['team','scout'];
+const chatThreads={team:[],scout:[]};
+const chatPrompts={};
+const unitResults={};
+let primaryArea='team';
+let currentUnit=null;
+let selectedTool=null;
 const allowedHosts = new Set(['doi.org', 'en.wikipedia.org', 'ar.wikipedia.org']);
 let current = null;
 let active = null;
@@ -41,10 +49,13 @@ function applyLanguage() {
   });
   if (current) {
     fillShell(current);
-    for (const mode of jobModes) {
+    syncProjectTool();
+    for (const mode of chatModes) chatDraw(mode);
+    if (currentUnit) setupUnit();
+    for (const mode of jobModes.filter(m=>m !== 'unit')) {
       if (latest[mode]) render($(mode + 'Output'), mode, latest[mode]);
       const state = latest[mode]?.status;
-      status(mode + 'State', state === 'done' ? tr('النتيجة جاهزة تحت.', 'Results are ready below.') :
+      status(mode + 'State', state === 'done' ? readyText(mode) :
         state === 'running' ? tr('الطلب لسه شغال…', 'The request is still running…') : '');
     }
     if (!$('historyPanel').hidden) history();
@@ -102,6 +113,9 @@ function lock(message = '') {
     out.hidden = true;
     status(mode + 'State', '');
   }
+  for (const mode of chatModes) { chatThreads[mode] = []; delete chatPrompts[mode]; chatDraw(mode); }
+  for (const key of unitAreas) delete unitResults[key];
+  currentUnit = selectedTool = null;
   $('historyList').replaceChildren();
   syncChecks();
   setBusy(false);
@@ -119,16 +133,10 @@ function fillShell(session) {
   const auto = widget('option', '', tr('المدير يوزّع الشغل', 'Let the coordinator assign it'));
   auto.value = 'auto';
   $('agent').replaceChildren(auto);
-  $('roster').replaceChildren();
-  Object.entries(tr(session.agents, session.english_agents || session.agents)).forEach(([id, [label, text]], index) => {
+  Object.entries(tr(session.agents, session.english_agents || session.agents)).forEach(([id, [label]]) => {
     const option = widget('option', '', label);
     option.value = id;
     $('agent').append(option);
-    const row = widget('li');
-    const body = widget('div');
-    body.append(widget('strong', '', label), widget('p', '', text));
-    row.append(widget('span', 'role-code', String(index + 1).padStart(2, '0')), body);
-    $('roster').append(row);
   });
   if ([...$('agent').options].some(o => o.value === selection)) $('agent').value = selection;
 }
@@ -141,31 +149,117 @@ function enter(session) {
   fillShell(session);
   positionToggle();
   show('team', false);
+  syncProjectTool();
   const previous = sessionStorage.getItem('enactusJob');
   if (previous) {
     try {
       const job = JSON.parse(previous);
       if (jobModes.includes(job.mode) && /^[A-Za-z0-9_-]{20}$/.test(job.id)) {
-        show(job.mode, false);
-        watch(job.id, job.mode);
+        if (job.mode === 'unit' && !unitAreas.includes(job.unit)) return;
+        show(job.mode === 'unit' ? job.unit : job.mode, false);
+        watch(job.id, job.mode, job.unit);
       }
     } catch { sessionStorage.removeItem('enactusJob'); }
   }
 }
 
 function show(mode, scroll = true) {
+  if (!modes.includes(mode)) return;
+  if (mode !== 'research' && mode !== 'feedback') primaryArea = mode;
   for (const value of modes) $(value + 'Panel').hidden = mode !== value;
   $('nav').querySelectorAll('button').forEach(b => {
-    if (b.dataset.panel === mode) b.setAttribute('aria-current', 'page');
+    if (b.dataset.panel === primaryArea) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
+  $('unitDesk').hidden = !unitAreas.includes(mode);
+  if (unitAreas.includes(mode)) {
+    if (currentUnit !== mode) {
+      currentUnit = mode;
+      $('unitForm').reset();
+      selectedTool = Object.keys(current.units[mode])[0];
+    }
+    $(mode + 'Slot').append($('unitDesk'));
+    setupUnit();
+  }
   if (scroll) window.scrollTo(0, 0);
   if (mode === 'history') history();
 }
 
-document.querySelectorAll('[data-open-scout]').forEach(button => button.addEventListener('click', () => {
-  show('scout'); $('scoutText').focus({preventScroll:true});
+document.querySelectorAll('[data-open-panel]').forEach(button => button.addEventListener('click', () => {
+  const to = button.dataset.openPanel;
+  show(to);
+  $(to + 'Text')?.focus({preventScroll:true});
 }));
+document.querySelectorAll('[data-back-panel]').forEach(button => button.addEventListener('click', () => show(primaryArea)));
+
+function syncProjectTool() {
+  const tool = $('projectTool').value;
+  const descriptions = {
+    scout: tr('براءات وأخبار وبوستات عامة ومسوّدة تقييم.', 'Patents, reporting, public post leads and a preliminary assessment.'),
+    research: tr('مراجع من Crossref وWikipedia، من غير مفاتيح أو كريدت.', 'Crossref and Wikipedia references, no keys or credits required.'),
+    validation: tr('قارن مؤشرات المشكلة والمصادر وخطوات التحقق على الأرض.', 'Compare evidence signals, corroboration and field checks.'),
+    assessment: tr('حدّد مين ممكن يتأثر وإيه اللي لسه محتاج قياس.', 'Identify who may be affected and what still needs to be measured.'),
+  };
+  $('projectToolHint').textContent = descriptions[tool];
+  $('projectResearchNotice').hidden = tool !== 'research';
+  $('projectAILabel').hidden = tool === 'research';
+  $('scoutAI').disabled = tool === 'research';
+  $('scoutForm').querySelector('.scout-manual').hidden = tool === 'research';
+  $('scoutForm').querySelector('.privacy-note').hidden = tool === 'research';
+  const consent = $('scoutConsent').parentElement.querySelector('[data-en]');
+  if (tool === 'research') consent.textContent = tr('شلت البيانات الخاصة وموافق أبعت كلمات البحث للمصادر العامة.', 'I removed private details and agree to send the search terms to the public indexes.');
+  else consent.textContent = tr('شلت البيانات الخاصة وموافق أبعت الموضوع لمزوّدي البحث، ولـ Gemini لو اخترته، وأستخدم لحد ٢ كريدت مجاني من Tavily لو متاح.', 'I removed private details and agree to send the topic to search providers and Gemini if selected, and use up to 2 included Tavily credits when available.');
+}
+
+function chatDraw(mode) {
+  $(mode + 'Thread').replaceChildren();
+  for (const old of chatThreads[mode]) {
+    const previous = widget('article','chat-prior');
+    const prompt = widget('div','chat-prompt',old.prompt);
+    prompt.dir='auto';
+    const out = widget('div','results chat-output');
+    render(out,mode,old.job);
+    previous.append(prompt,out);
+    $(mode + 'Thread').append(previous);
+  }
+  const currentPrompt=$(mode+'Prompt');
+  currentPrompt.textContent=chatPrompts[mode] || '';
+  currentPrompt.hidden=!chatPrompts[mode];
+  const visible=Boolean(chatPrompts[mode] || chatThreads[mode].length || latest[mode]);
+  $(mode+'Conversation').hidden=!visible;
+  $(mode+'Panel').classList.toggle('chat-started',visible);
+  document.querySelector(`[data-new-chat=${mode}]`).hidden=!visible;
+}
+
+function setupUnit() {
+  if (!currentUnit || !current?.units?.[currentUnit]) return;
+  const controls = $('unitChips');
+  controls.replaceChildren();
+  for (const [id, labels] of Object.entries(current.units[currentUnit])) {
+    const button=widget('button','tool-chip',labels[language]); button.type='button';
+    button.setAttribute('aria-pressed',String(id===selectedTool));
+    button.addEventListener('click',()=>{
+      if (selectedTool!==id) $('unitConsent').checked=false;
+      selectedTool=id;
+      setupUnit();
+      $('unitText').focus({preventScroll:true});
+    });
+    controls.append(button);
+  }
+  const hints={
+    feedback:tr('كل تعليق من غير بيانات شخصية في سطر. التحليل الأساسي مش بيبعت النص للـ AI.','One anonymized comment per line. Basic analysis does not send comments to AI.'),
+    research:tr('كلمات بحث عامة للمراجع، من غير مفاتيح.','Public search terms for keyless research.'),
+    media:tr('اكتب اسم جهة أو منطقة. هتفتح بحث عن الصفحة الرسمية، مش لستة إيميلات متخمنة.','Enter an outlet or location. You’ll get an official-contact search, not guessed email addresses.'),
+  };
+  $('unitHint').textContent=hints[selectedTool] || tr('المزوّد بيرجّع مسودة للمراجعة. متحطّش بيانات شخصية ولا معلومات سرية.','The provider drafts for your review. Do not enter personal or confidential information.');
+  const external=selectedTool!=='feedback' && selectedTool!=='media';
+  $('unitConsent').required=external;
+  $('unitConsentLabel').hidden=!external;
+  const stored=unitResults[currentUnit];
+  if (stored) render($('unitOutput'),'unit',stored);
+  else { $('unitOutput').hidden=true; $('unitOutput').replaceChildren(); }
+  status('unitState',stored?.status==='running' ? tr('شغال…','Working…') : stored?.error || '',Boolean(stored?.error));
+}
 
 function syncChecks() {
   const demo = $('demo').checked;
@@ -390,11 +484,21 @@ function render(container, mode, job) {
     }
     const sources = result.sources || job.sources;
     if (sources?.length) sourceList(container, sources);
-  } else if (mode === 'research' && result.results) {
+  } else if (result.results && (mode === 'research' || result.kind === 'research')) {
     sourceList(container, result.results, result.unavailable, false, true);
   } else if (mode === 'scout') {
     scoutResult(container, result.groups ? result : job.scoutEvidence);
-  } else if (mode === 'feedback' && result.terms) {
+  } else if (mode === 'unit' && result.kind === 'draft') {
+    const box=card(tr('مسودة للمراجعة','Draft for review'));
+    plain(box,result.answer);
+    container.append(box);
+  } else if (mode === 'unit' && result.kind === 'media') {
+    const box=card(tr('بحث عن جهة اتصال إعلامية','Find a media contact'));
+    const url=scoutURL(result.link,'search');
+    note(box,tr('افتح البحث واتأكد إن صفحة التواصل تخص المؤسسة فعلًا. التطبيق مش بيأكد العنوان ومش بيبعت رسائل.', 'Open the search and verify that a contact page belongs to the outlet. The app does not verify addresses or send messages.'));
+    if(url) box.append(scoutLink(url,tr('دور على الصفحة الرسمية','Search for the official page')));
+    container.append(box);
+  } else if ((mode === 'feedback' || result.kind === 'feedback') && result.terms) {
     const box = card(tr('ملخص العينة', 'Sample summary'));
     box.append(widget('p', 'hint', tr(`عدد السطور المختلفة بعد تعديل بسيط للكلمات: ${result.count}. التكرار معناه إن الكلمة ظهرت في أكتر من سطر، مش عدد أشخاص أو شكاوى مؤكدة.`, `Distinct lines after basic text normalization: ${result.count}. Repeated words appeared in multiple lines. They do not count people or verified complaints.`)));
     if (!result.terms.length) note(box, tr('ملقيناش كلمات مشتركة في سطرين مختلفين. ده مش معناه إن مفيش احتياجات مشتركة.', 'No words were shared by two different lines. That does not rule out shared needs.'));
@@ -424,12 +528,16 @@ function render(container, mode, job) {
   if (!container.firstChild) container.hidden = true;
 }
 
+function readyText(mode) {
+  return chatModes.includes(mode) ? tr('الرد جاهز فوق.', 'The reply is ready above.') : tr('النتيجة جاهزة تحت.', 'Results are ready below.');
+}
+
 function setBusy(flag) {
   jobModes.forEach(mode => { $(mode + 'Form').querySelector('button[type=submit]').disabled = flag; });
 }
 
-async function watch(id, mode) {
-  const marker = {id, mode};
+async function watch(id, mode, unit = null) {
+  const marker = {id, mode, unit};
   active = marker;
   progress = '';
   setBusy(true);
@@ -443,17 +551,29 @@ async function watch(id, mode) {
         progress = job.progress;
         const mismatch = job.language && job.language !== language;
         const message = job.error ? (mismatch ? tr('الطلب وقف. جرّب تاني باللغة الحالية.', 'The request stopped. Try again in the current language.') : job.error) :
-          job.status === 'done' ? tr('النتيجة جاهزة تحت.', 'Results are ready below.') :
+          job.status === 'done' ? readyText(mode) :
           mismatch ? tr('الطلب لسه شغال…', 'The request is still running…') : progress;
-        status(mode + 'State', message, Boolean(job.error));
+        if (mode !== 'unit' || unit === currentUnit) status(mode + 'State', message, Boolean(job.error));
       }
       const state = JSON.stringify(job);
-      if (state !== snapshot) { latest[mode] = job; render($(mode + 'Output'), mode, job); snapshot = state; }
-      if (job.status !== 'running') break;
+      if (state !== snapshot) {
+        if (mode === 'unit') unitResults[unit] = job;
+        else latest[mode] = job;
+        if (chatModes.includes(mode) && $(mode+'Conversation').hidden) chatDraw(mode);
+        if (mode !== 'unit' || unit === currentUnit) render($(mode + 'Output'), mode, job);
+        snapshot = state;
+      }
+      if (job.status !== 'running') {
+        if (job.status === 'done' && chatModes.includes(mode) && !$(mode+'Panel').hidden) {
+          const thread=$(mode+'Conversation');
+          thread.scrollTop += $(mode+'Output').getBoundingClientRect().top - thread.getBoundingClientRect().top - 4;
+        }
+        break;
+      }
       await new Promise(resolve => setTimeout(resolve, 900));
     }
   } catch (ex) {
-    if (active === marker) status(mode + 'State', ex.message, true);
+    if (active === marker && (mode !== 'unit' || unit === currentUnit)) status(mode + 'State', ex.message, true);
   } finally {
     if (active === marker) {
       active = null;
@@ -469,11 +589,25 @@ async function submit(mode, data) {
   status(mode + 'State', tr('الطلب بدأ…', 'Request started…'));
   try {
     const {id} = await api('/api/jobs', {mode, ...data});
+    if (chatModes.includes(mode)) {
+      if (chatPrompts[mode] && latest[mode]?.result) {
+        chatThreads[mode].push({prompt:chatPrompts[mode],job:latest[mode]});
+        chatThreads[mode]=chatThreads[mode].slice(-5);
+      }
+      chatPrompts[mode]=data.text;
+      $(mode + 'Text').value='';
+      $(`${mode}Panel`).classList.add('chat-started');
+      chatDraw(mode);
+    }
     delete latest[mode];
-    $(mode + 'Output').replaceChildren();
-    $(mode + 'Output').hidden = true;
+    if (mode !== 'unit' || data.unit === currentUnit) {
+      $(mode + 'Output').replaceChildren();
+      $(mode + 'Output').hidden = true;
+    }
     if (mode === 'feedback') $('feedbackText').value = '';
-    await watch(id, mode);
+    if (mode === 'scout') $('scoutConsent').checked=false;
+    if (mode === 'unit' && data.tool === 'feedback' && data.unit === currentUnit) $('unitText').value='';
+    await watch(id, mode, data.unit || null);
   } catch (ex) {
     if (current) status(mode + 'State', ex.message, true);
     setBusy(false);
@@ -533,11 +667,26 @@ $('researchForm').addEventListener('submit', ev => {
   ev.preventDefault();
   submit('research', {text: $('researchText').value, save: $('saveResearch').checked});
 });
+$('projectTool').addEventListener('change', () => { $('scoutConsent').checked=false; syncProjectTool(); });
+document.querySelectorAll('[data-new-chat]').forEach(button=>button.addEventListener('click',()=>{
+  const mode=button.dataset.newChat;
+  if(active?.mode===mode) return;
+  chatThreads[mode]=[];
+  delete chatPrompts[mode]; delete latest[mode];
+  $(mode+'Output').replaceChildren(); $(mode+'Output').hidden=true;
+  $(mode+'Text').value=''; status(mode+'State',''); chatDraw(mode);
+  $(mode+'Text').focus({preventScroll:true});
+}));
+$('unitForm').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  if(!currentUnit || !selectedTool) return;
+  submit('unit',{text:$('unitText').value,unit:currentUnit,tool:selectedTool,consent:$('unitConsent').checked});
+});
 $('scoutForm').addEventListener('submit', ev => {
   ev.preventDefault();
   submit('scout', {text: $('scoutText').value, place: $('scoutPlace').value,
-    links: $('scoutLinks').value.split(/\r?\n/u).map(v=>v.trim()).filter(Boolean),
-    use_ai: $('scoutAI').checked, consent: $('scoutConsent').checked});
+    links: $('projectTool').value === 'research' ? [] : $('scoutLinks').value.split(/\r?\n/u).map(v=>v.trim()).filter(Boolean),
+    focus: $('projectTool').value, use_ai: !$('scoutAI').disabled && $('scoutAI').checked, consent: $('scoutConsent').checked});
 });
 $('feedbackForm').addEventListener('submit', ev => {
   ev.preventDefault();

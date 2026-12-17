@@ -20,6 +20,7 @@ import ai
 import pipeline
 import research
 import scout
+import workspace_tools
 from localization import langcode, loc
 
 ROOT = Path(__file__).resolve().parent
@@ -147,6 +148,8 @@ class App(ThreadingHTTPServer):
                 result = research.search(data['text'], lang)
             elif mode == 'scout':
                 result = scout.run(data, emit)
+            elif mode == 'unit':
+                result = workspace_tools.run(data, emit)
             else:
                 emit('progress', loc(lang, 'بنحسب الكلمات المشتركة من غير ما نفتح أي جروب…', 'Counting repeated words locally, without opening any group…'))
                 result = pipeline.feedback(data, emit)
@@ -257,7 +260,7 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, UnicodeError):
             keys = {}
         self.json(200, {'csrf': token, 'agents': pipeline.AGENTS, 'english_agents': pipeline.ENGLISH_AGENTS, 'keys': keys,
-                        'hosted': self.server.hosted}, cookie)
+                        'hosted': self.server.hosted, 'units':workspace_tools.catalog()}, cookie)
 
     def payload(self):
         if self.headers.get_content_type() != 'application/json' or self.headers.get('Transfer-Encoding'):
@@ -342,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def validate(data, lang='ar'):
     mode = data.get('mode')
-    bounds = {'team': 4200, 'feedback': 10000, 'research': 180, 'scout': 260}
+    bounds = {'team': 4200, 'feedback': 10000, 'research': 180, 'scout': 260, 'unit': 4200}
     if not isinstance(mode, str) or mode not in bounds:
         raise ValueError(loc(lang, 'اختار نوع الطلب.', 'Choose a request type.'))
     text = data.get('text')
@@ -365,7 +368,17 @@ def validate(data, lang='ar'):
         params['use_ai'] = data.get('use_ai') is True
         if params['use_ai'] and data.get('consent') is not True:
             raise ValueError(loc(lang, 'أكّد إنك شلت البيانات الشخصية وإنك موافق يتبعت النص لـ Gemini.', 'Confirm that personal information was removed and you agree to send the text to Gemini.'))
+    if mode == 'unit':
+        unit,tool=data.get('unit'),data.get('tool')
+        if not workspace_tools.valid(unit,tool):
+            raise ValueError(loc(lang,'اختار أداة من التيم.','Choose one of the team tools.'))
+        if tool not in ('feedback','media') and data.get('consent') is not True:
+            raise ValueError(loc(lang,'أكّد إن الطلب من غير بيانات شخصية وإنك موافق يتبعت للمزوّد.','Confirm the request has no personal data and can be sent to the provider.'))
+        params.update(unit=unit,tool=tool,save=False)
     if mode == 'scout':
+        focus=data.get('focus','scout')
+        if focus not in ('scout','research','validation','assessment'):
+            raise ValueError(loc(lang,'اختار أداة مشاريع من الليستة.','Choose a project tool from the list.'))
         place, links = data.get('place', ''), data.get('links', [])
         if not isinstance(place,str) or len(place)>80 or not isinstance(links,list) or len(links)>5:
             raise ValueError(loc(lang, 'اكتب مدينة أو بلد، وبالكتير ٥ لينكات.', 'Use a city or country and up to five links.'))
@@ -380,7 +393,7 @@ def validate(data, lang='ar'):
         if data.get('consent') is not True:
             raise ValueError(loc(lang, 'أكّد إن الموضوع من غير بيانات شخصية أو سرية قبل البحث.',
                                  'Confirm the topic contains no personal or confidential information before searching.'))
-        params.update(place=place.strip(),links=links,use_ai=data.get('use_ai') is True, save=False)
+        params.update(place=place.strip(),links=links,use_ai=data.get('use_ai') is True,focus=focus,save=False)
     return mode, params
 
 
