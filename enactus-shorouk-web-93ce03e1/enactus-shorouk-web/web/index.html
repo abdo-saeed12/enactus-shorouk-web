@@ -1,64 +1,69 @@
-<!doctype html>
-<html lang="ar-EG" dir="rtl">
+<!DOCTYPE html>
+
+<html dir="rtl" lang="ar-EG">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#351619">
-<title>Enactus Shorouk | مساحة شغل الفريق</title>
-<link rel="icon" href="/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css">
-<script src="/app.js" defer></script>
+<meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="noindex,nofollow" name="robots"/><meta content="#351619" name="theme-color"/>
+<title data-en="Enactus Shorouk | Team workspace">Enactus Shorouk | مساحة شغل الفريق</title>
+<link href="/mark.svg" rel="icon" type="image/svg+xml"/><link href="/app.css" rel="stylesheet"/>
+<script defer="" src="/app.js"></script>
 </head>
 <body>
-<section id="loginView" class="login-view">
-  <div class="login-card">
-    <div class="brand"><img src="/mark.svg" width="48" height="48" alt=""><div><strong dir="ltr">Enactus Shorouk</strong><span dir="ltr">WORKSPACE / 2027</span></div></div>
-    <div class="login-intro"><span class="eyebrow">دخول صاحب المساحة</span><h1>مساحة شغل الفريق</h1><p>ادخل بالباسورد اللي اخترته في أول تشغيل.</p></div>
-    <form id="loginForm"><label for="password">الباسورد</label><input id="password" type="password" dir="auto" autocomplete="current-password" required maxlength="512" placeholder="••••••••••••"><button class="primary" type="submit">افتح المساحة <span aria-hidden="true">←</span></button><p id="loginMessage" class="status" role="status"></p></form>
-  </div>
-  <div class="login-floor"><span>أكاديمية الشروق</span><span dir="ltr">SEASON 2027</span></div>
+<section class="login-view" id="loginView">
+<div class="login-card">
+<div class="login-top"><div class="brand"><img alt="" height="48" src="/mark.svg" width="48"/><div><strong dir="ltr">Enactus Shorouk</strong><span dir="ltr">WORKSPACE / 2027</span></div></div><div id="loginLanguageSlot"><button aria-label="Switch to English" class="language-toggle" id="languageToggle" type="button"><span data-code="ar">AR</span><span> / </span><span data-code="en">EN</span></button></div></div>
+<div class="login-intro"><span class="eyebrow"><span data-en="Workspace owner sign-in">دخول صاحب المساحة</span></span><h1><span data-en="Team workspace">مساحة شغل الفريق</span></h1><p><span data-en="Use the password you chose when you first ran the app.">ادخل بالباسورد اللي اخترته في أول تشغيل.</span></p></div>
+<form id="loginForm"><label for="password"><span data-en="Password">الباسورد</span></label><input autocomplete="current-password" dir="auto" id="password" maxlength="512" placeholder="••••••••••••" required="" type="password"/><button class="primary" type="submit"><span data-en="Open workspace">افتح المساحة</span> <span aria-hidden="true" class="action-arrow">←</span></button><p class="status" id="loginMessage" role="status"></p></form>
+</div>
+<div class="login-floor"><span><span data-en="Shorouk Academy">أكاديمية الشروق</span></span><span dir="ltr">SEASON 2027</span></div>
 </section>
-<div id="appView" class="layout" hidden>
-  <aside class="sidebar">
-    <div class="brand"><img src="/mark.svg" width="44" height="44" alt=""><div><strong dir="ltr">Enactus Shorouk</strong><span dir="ltr">WORKSPACE / 2027</span></div></div>
-    <p class="side-caption">مساحة الشغل</p>
-    <nav id="nav" aria-label="أقسام التطبيق">
-      <button type="button" data-panel="team" aria-current="page"><span class="nav-icon" aria-hidden="true">01</span> فريق الشغل</button>
-      <button type="button" data-panel="research"><span class="nav-icon" aria-hidden="true">02</span> بحث ومراجع</button>
-      <button type="button" data-panel="feedback"><span class="nav-icon" aria-hidden="true">03</span> كلام من الجروبات</button>
-      <button type="button" data-panel="history"><span class="nav-icon" aria-hidden="true">04</span> السجل</button>
-    </nav>
-    <div class="side-foot"><p><span class="side-dot"></span><span id="hostLabel">على جهازك</span></p><button id="logout" class="quiet" type="button">تسجيل خروج <span aria-hidden="true">↗</span></button></div>
-  </aside>
-  <main id="main" class="main-content">
-    <header class="masthead"><div>Enactus <span class="slash">/</span> أكاديمية الشروق</div><span class="season" dir="ltr">SEASON 2027</span></header>
-    <section id="teamPanel" class="panel">
-      <header class="hero"><div class="hero-copy"><p class="eyebrow">٠١ / فريق الشغل</p><h1>من الفكرة<br>لخطة شغل.</h1><p>اكتب المطلوب، وسيب المدير يوزّع الشغل على التخصصات أو اختار تخصص بنفسك. النشر والقرارات بإيد الفريق.</p></div><div class="hero-art" aria-hidden="true"><i></i><i></i><i></i><b>27</b></div></header>
-      <div class="work-grid">
-        <section class="card compose"><div class="card-head"><div><p class="eyebrow">ابدأ شغل</p><h2>طلب جديد</h2></div><span id="keySummary" class="badge">جاري التحقق</span></div>
-          <form id="teamForm"><label for="teamText">محتاج الفريق يعمل إيه؟</label><textarea id="teamText" dir="auto" rows="5" minlength="2" maxlength="4200" required placeholder="مثال: حضّر فكرة حملة عن تقليل هدر الأكل في الأكاديمية، مع كابشن وخطة نشر."></textarea>
-           <div class="fields"><div><label for="agent">مين يشتغل عليه؟</label><select id="agent"><option value="auto">المدير يوزّع الشغل</option></select></div><div><label for="teamQuery">كلمات بحث <small>اختياري</small></label><input id="teamQuery" type="search" dir="auto" maxlength="180" placeholder="مثال: food waste Cairo"></div></div>
-           <div class="check-group"><label class="check"><input id="demo" type="checkbox"> جرّب مثال ثابت من غير مفاتيح</label><label class="check"><input id="saveTeam" type="checkbox"> احفظ الطلب والنتيجة في السجل</label><label id="teamConsentLabel" class="check"><input id="teamConsent" type="checkbox"> شلت البيانات الشخصية وموافق إن الطلب يروح لمزوّدي الذكاء الاصطناعي</label></div>
-           <button class="primary" type="submit">شغّل الفريق <span aria-hidden="true">←</span></button><p id="teamState" class="status" role="status"></p>
-          </form>
-        </section>
-        <aside class="card roster"><div class="card-head"><div><p class="eyebrow">الهيراركي</p><h2>من جوه الفريق</h2></div><span class="index-tag" dir="ltr">TEAM / 05</span></div><div class="boss"><span class="role-code">00</span><div><strong>المدير</strong><p>خطة الشغل وتجميع النتايج</p></div></div><ol id="roster"></ol></aside>
-      </div>
-      <div id="teamOutput" class="results" hidden></div>
-    </section>
-    <section id="researchPanel" class="panel" hidden>
-      <header class="hero compact"><div class="hero-copy"><p class="eyebrow">٠٢ / بحث ومراجع</p><h1>ابدأ بالمصادر.</h1><p>ابحث عن ورق علمي في <bdi>Crossref</bdi> وخلفية عامة في <bdi>Wikipedia</bdi>. النتائج فيها روابط فعلية، بس مش مراجعة لنص البحث الكامل.</p></div></header>
-      <section class="card standalone"><h2>بحث جديد</h2><form id="researchForm"><label for="researchText">كلمات البحث العامة</label><input id="researchText" dir="auto" type="search" minlength="2" maxlength="180" required placeholder="مثال: food waste in Egyptian universities"><p class="hint">جرّب كلمات إنجليزي لو عايز نتائج أكاديمية أكتر. الكلمات بتتبعت للمصدرين، متكتبش أسماء ناس أو بيانات خاصة.</p><label class="check"><input id="saveResearch" type="checkbox"> احفظ البحث والنتيجة في السجل</label><button class="primary" type="submit">دور على مراجع <span aria-hidden="true">←</span></button><p id="researchState" class="status" role="status"></p></form></section>
-      <div id="researchOutput" class="results" hidden></div>
-    </section>
-    <section id="feedbackPanel" class="panel" hidden>
-      <header class="hero compact"><div class="hero-copy"><p class="eyebrow">٠٣ / كلام من الجروبات</p><h1>اسمع قبل ما تختار الحل.</h1><p>لخّص اللي بيتكرر في عينة تعليقات. ده مش استطلاع رأي ومش دليل على حجم المشكلة في المجتمع.</p></div></header>
-      <section class="card standalone"><h2>حلّل التعليقات</h2><form id="feedbackForm"><label for="feedbackText">كل تعليق في سطر</label><textarea id="feedbackText" dir="auto" rows="8" maxlength="10000" minlength="2" required placeholder="مثال: مفيش مكان قريب لتسليم البلاستيك.&#10;البلاستيك بيتجمع مع باقي الزبالة.&#10;لو فيه مكان تسليم قريب هنستخدمه."></textarea><p class="hint">الصق بس الكلام اللي من حقك تستخدمه، وشيل الأسامي واللينكات والأرقام. مفيش دخول على فيسبوك، والنص مش بيتسجل في السجل.</p><div class="check-group"><label class="check"><input id="feedbackAI" type="checkbox"> ضيف تلخيص للاحتياجات وأسئلة ميدانية مع <bdi>Gemini</bdi></label><label id="feedbackConsentLabel" class="check" hidden><input id="feedbackConsent" type="checkbox"> شلت البيانات الشخصية وموافق إن النص يروح لـ <bdi>Gemini</bdi></label></div><button class="primary" type="submit">حلّل العينة <span aria-hidden="true">←</span></button><p id="feedbackState" class="status" role="status"></p></form></section>
-      <div id="feedbackOutput" class="results" hidden></div>
-    </section>
-    <section id="historyPanel" class="panel" hidden>
-      <header class="hero compact"><div class="hero-copy"><p class="eyebrow">٠٤ / السجل</p><h1>ارجع للشغل اللي فات.</h1><p>آخر ٢٥ طلب أو بحث اخترت تحفظهم. تحليل التعليقات مش بيتحفظ هنا.</p></div></header>
-      <section class="card standalone"><div class="card-head"><div><h2>الطلبات المحفوظة</h2><p id="historyMode" class="hint"></p></div><button class="secondary" type="button" id="clearHistory">امسح السجل</button></div><p id="historyState" class="status" role="status"></p><div id="historyList"></div></section>
-    </section>
-    <footer class="page-footer"><span>مساحة داخلية للفريق</span><span dir="ltr">ENACTUS SHOROUK / v1</span></footer>
-  </main>
+<div class="layout" hidden="" id="appView">
+<aside class="sidebar">
+<div class="brand"><img alt="" height="44" src="/mark.svg" width="44"/><div><strong dir="ltr">Enactus Shorouk</strong><span dir="ltr">WORKSPACE / 2027</span></div></div>
+<p class="side-caption"><span data-en="Workspace">مساحة الشغل</span></p>
+<nav aria-label="أقسام التطبيق" data-en-aria-label="App sections" id="nav">
+<button aria-current="page" data-panel="team" type="button"><span aria-hidden="true" class="nav-icon">01</span> <span data-en="AI team">فريق الشغل</span></button>
+<button data-panel="research" type="button"><span aria-hidden="true" class="nav-icon">02</span> <span data-en="Research">بحث ومراجع</span></button>
+<button data-panel="feedback" type="button"><span aria-hidden="true" class="nav-icon">03</span> <span data-en="Group feedback">كلام من الجروبات</span></button>
+<button data-panel="history" type="button"><span aria-hidden="true" class="nav-icon">04</span> <span data-en="History">السجل</span></button>
+</nav>
+<div class="side-foot"><p><span class="side-dot"></span><span id="hostLabel"><span data-en="On your device">على جهازك</span></span></p><button class="quiet" id="logout" type="button"><span data-en="Sign out">تسجيل خروج</span> <span aria-hidden="true">↗</span></button></div>
+</aside>
+<main class="main-content" id="main">
+<header class="masthead"><div>Enactus <span class="slash">/</span> <span data-en="Shorouk Academy">أكاديمية الشروق</span></div><div class="mast-actions"><span class="season" dir="ltr">SEASON 2027</span><div id="appLanguageSlot"></div></div></header>
+<section class="panel" id="teamPanel">
+<header class="hero"><div class="hero-copy"><p class="eyebrow"><span data-en="01 / AI team">٠١ / فريق الشغل</span></p><h1><span data-en="From idea">من الفكرة</span><br/><span data-en="to action plan.">لخطة شغل.</span></h1><p><span data-en="Tell the team what you need. Let the coordinator assign the work or pick a role yourself. The team makes the decisions and publishes manually.">اكتب المطلوب، وسيب المدير يوزّع الشغل على التخصصات أو اختار تخصص بنفسك. النشر والقرارات بإيد الفريق.</span></p></div><div aria-hidden="true" class="hero-art"><i></i><i></i><i></i><b>27</b></div></header>
+<div class="work-grid">
+<section class="card compose"><div class="card-head"><div><p class="eyebrow"><span data-en="Start here">ابدأ شغل</span></p><h2><span data-en="New request">طلب جديد</span></h2></div><span class="badge" id="keySummary"><span data-en="Checking keys">جاري التحقق</span></span></div>
+<form id="teamForm"><label for="teamText"><span data-en="What should the team work on?">محتاج الفريق يعمل إيه؟</span></label><textarea data-en-placeholder="Example: Plan a campaign to cut food waste at the academy, with a caption and publishing plan." dir="auto" id="teamText" maxlength="4200" minlength="2" placeholder="مثال: حضّر فكرة حملة عن تقليل هدر الأكل في الأكاديمية، مع كابشن وخطة نشر." required="" rows="5"></textarea>
+<div class="fields"><div><label for="agent"><span data-en="Who should work on it?">مين يشتغل عليه؟</span></label><select id="agent"><option data-en="Let the coordinator assign it" value="auto">المدير يوزّع الشغل</option></select></div><div><label for="teamQuery"><span data-en="Research keywords">كلمات بحث</span> <small><span data-en="Optional">اختياري</span></small></label><input data-en-placeholder="Example: food waste Cairo" dir="auto" id="teamQuery" maxlength="180" placeholder="مثال: food waste Cairo" type="search"/></div></div>
+<div class="check-group"><label class="check"><input id="demo" type="checkbox"/> <span data-en="Try an offline demo without keys">جرّب مثال ثابت من غير مفاتيح</span></label><label class="check"><input id="saveTeam" type="checkbox"/> <span data-en="Save the request and result to history">احفظ الطلب والنتيجة في السجل</span></label><label class="check" id="teamConsentLabel"><input id="teamConsent" type="checkbox"/> <span data-en="I removed personal information and agree to send the request to the AI providers">شلت البيانات الشخصية وموافق إن الطلب يروح لمزوّدي الذكاء الاصطناعي</span></label></div>
+<button class="primary" type="submit"><span data-en="Run the team">شغّل الفريق</span> <span aria-hidden="true" class="action-arrow">←</span></button><p class="status" id="teamState" role="status"></p>
+</form>
+</section>
+<aside class="card roster"><div class="card-head"><div><p class="eyebrow"><span data-en="Team structure">الهيراركي</span></p><h2><span data-en="Meet the team">من جوه الفريق</span></h2></div><span class="index-tag" dir="ltr">TEAM / 05</span></div><div class="boss"><span class="role-code">00</span><div><strong><span data-en="Coordinator">المدير</span></strong><p><span data-en="Plans the work and combines results">خطة الشغل وتجميع النتايج</span></p></div></div><ol id="roster"></ol></aside>
+</div>
+<div class="results" hidden="" id="teamOutput"></div>
+</section>
+<section class="panel" hidden="" id="researchPanel">
+<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="02 / Research">٠٢ / بحث ومراجع</span></p><h1><span data-en="Start with sources.">ابدأ بالمصادر.</span></h1><p><span data-en="Find academic papers in">ابحث عن ورق علمي في</span> <bdi>Crossref</bdi> <span data-en="and general background in">وخلفية عامة في</span> <bdi>Wikipedia</bdi><span data-en=". Results link to real sources, but do not review the full paper.">. النتائج فيها روابط فعلية، بس مش مراجعة لنص البحث الكامل.</span></p></div></header>
+<section class="card standalone"><h2><span data-en="New search">بحث جديد</span></h2><form id="researchForm"><label for="researchText"><span data-en="Public search terms">كلمات البحث العامة</span></label><input data-en-placeholder="Example: food waste in Egyptian universities" dir="auto" id="researchText" maxlength="180" minlength="2" placeholder="مثال: food waste in Egyptian universities" required="" type="search"/><p class="hint"><span data-en="Try English keywords for more academic results. Search terms are sent to both sources. Do not include names or private information.">جرّب كلمات إنجليزي لو عايز نتائج أكاديمية أكتر. الكلمات بتتبعت للمصدرين، متكتبش أسماء ناس أو بيانات خاصة.</span></p><label class="check"><input id="saveResearch" type="checkbox"/> <span data-en="Save the search and results to history">احفظ البحث والنتيجة في السجل</span></label><button class="primary" type="submit"><span data-en="Find sources">دور على مراجع</span> <span aria-hidden="true" class="action-arrow">←</span></button><p class="status" id="researchState" role="status"></p></form></section>
+<div class="results" hidden="" id="researchOutput"></div>
+</section>
+<section class="panel" hidden="" id="feedbackPanel">
+<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="03 / Group feedback">٠٣ / كلام من الجروبات</span></p><h1><span data-en="Listen before choosing a solution.">اسمع قبل ما تختار الحل.</span></h1><p><span data-en="Find recurring concerns in sample comments. This is not a survey and does not show how common the problem is in the wider community.">لخّص اللي بيتكرر في عينة تعليقات. ده مش استطلاع رأي ومش دليل على حجم المشكلة في المجتمع.</span></p></div></header>
+<section class="card standalone"><h2><span data-en="Analyze comments">حلّل التعليقات</span></h2><form id="feedbackForm"><label for="feedbackText"><span data-en="One comment per line">كل تعليق في سطر</span></label><textarea data-en-placeholder="Example: There is no nearby drop-off point for plastic.
+Plastic gets mixed with other trash.
+We would use a nearby drop-off point." dir="auto" id="feedbackText" maxlength="10000" minlength="2" placeholder="مثال: مفيش مكان قريب لتسليم البلاستيك.
+البلاستيك بيتجمع مع باقي الزبالة.
+لو فيه مكان تسليم قريب هنستخدمه." required="" rows="8"></textarea><p class="hint"><span data-en="Paste only comments you have permission to use, with names, links and phone numbers removed. The app does not access Facebook or save the text to history.">الصق بس الكلام اللي من حقك تستخدمه، وشيل الأسامي واللينكات والأرقام. مفيش دخول على فيسبوك، والنص مش بيتسجل في السجل.</span></p><div class="check-group"><label class="check"><input id="feedbackAI" type="checkbox"/> <span data-en="Add a needs summary and field interview questions with">ضيف تلخيص للاحتياجات وأسئلة ميدانية مع</span> <bdi>Gemini</bdi></label><label class="check" hidden="" id="feedbackConsentLabel"><input id="feedbackConsent" type="checkbox"/> <span data-en="I removed personal information and agree to send the text to">شلت البيانات الشخصية وموافق إن النص يروح لـ</span> <bdi>Gemini</bdi></label></div><button class="primary" type="submit"><span data-en="Analyze the sample">حلّل العينة</span> <span aria-hidden="true" class="action-arrow">←</span></button><p class="status" id="feedbackState" role="status"></p></form></section>
+<div class="results" hidden="" id="feedbackOutput"></div>
+</section>
+<section class="panel" hidden="" id="historyPanel">
+<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="04 / History">٠٤ / السجل</span></p><h1><span data-en="Pick up where you left off.">ارجع للشغل اللي فات.</span></h1><p><span data-en="Your last 25 saved requests or searches. Group feedback is not saved here.">آخر ٢٥ طلب أو بحث اخترت تحفظهم. تحليل التعليقات مش بيتحفظ هنا.</span></p></div></header>
+<section class="card standalone"><div class="card-head"><div><h2><span data-en="Saved work">الطلبات المحفوظة</span></h2><p class="hint" id="historyMode"></p></div><button class="secondary" id="clearHistory" type="button"><span data-en="Clear history">امسح السجل</span></button></div><p class="status" id="historyState" role="status"></p><div id="historyList"></div></section>
+</section>
+<footer class="page-footer"><span><span data-en="Internal team workspace">مساحة داخلية للفريق</span></span><span dir="ltr">ENACTUS SHOROUK / v1.1</span></footer>
+</main>
 </div>
 </body></html>

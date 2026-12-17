@@ -19,6 +19,7 @@ import webbrowser
 import ai
 import pipeline
 import research
+from localization import langcode, loc
 
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / '.enactus'
@@ -113,19 +114,21 @@ class App(ThreadingHTTPServer):
 
     def spawn(self, sid, mode, data):
         ident = token_urlsafe(15)
+        lang = data['language']
         with self.lock:
             self.clean()
             if any(j['status'] == 'running' for j in self.jobs.values()):
-                raise ValueError('فيه طلب شغال حاليًا. استنى لما يخلص وجرب تاني.')
+                raise ValueError(loc(lang, 'فيه طلب شغال حاليًا. استنى لما يخلص وجرب تاني.', 'A request is already running. Let it finish before starting another.'))
             if len(self.jobs) >= 20:
                 for old, _ in sorted(self.jobs.items(), key=lambda kv: kv[1]['expires'])[:-19]:
                     self.jobs.pop(old, None)
-            self.jobs[ident] = {'sid': sid, 'mode': mode, 'status': 'running', 'progress': 'الطلب بدأ…',
+            self.jobs[ident] = {'sid': sid, 'mode': mode, 'language': lang, 'status': 'running', 'progress': loc(lang, 'الطلب بدأ…', 'Request started…'),
                                 'expires': monotonic() + JOB_SECONDS}
         Thread(target=self.run, args=(ident, mode, data), daemon=True).start()
         return ident
 
     def run(self, ident, mode, data):
+        lang = data['language']
         def emit(key, value):
             with self.lock:
                 self.jobs[ident][key] = value
@@ -134,25 +137,25 @@ class App(ThreadingHTTPServer):
             if mode == 'team':
                 result = pipeline.team_run(data, emit)
             elif mode == 'research':
-                emit('progress', 'بندور في Crossref وWikipedia…')
-                result = research.search(data['text'])
+                emit('progress', loc(lang, 'بندور في Crossref وWikipedia…', 'Searching Crossref and Wikipedia…'))
+                result = research.search(data['text'], lang)
             else:
-                emit('progress', 'بنحسب الكلمات المشتركة من غير ما نفتح أي جروب…')
+                emit('progress', loc(lang, 'بنحسب الكلمات المشتركة من غير ما نفتح أي جروب…', 'Counting repeated words locally, without opening any group…'))
                 result = pipeline.feedback(data, emit)
         except ValueError as ex:
             result, error = None, str(ex)
         except Exception:
-            result, error = None, 'محصلش اتصال سليم أو حصل خطأ غير متوقع. جرّب تاني.'
+            result, error = None, loc(lang, 'محصلش اتصال سليم أو حصل خطأ غير متوقع. جرّب تاني.', 'The connection failed or an unexpected error occurred. Try again.')
         with self.lock:
             job = self.jobs[ident]
             job.update(status=('error' if error else 'done'), result=result, error=error,
-                       expires=monotonic() + JOB_SECONDS, progress=('وقف' if error else 'خلص'))
+                       expires=monotonic() + JOB_SECONDS, progress=(loc(lang, 'وقف', 'Stopped') if error else loc(lang, 'خلص', 'Done')))
             if not error and mode != 'feedback' and data.get('save'):
-                entry = {'id': ident, 'mode': mode, 'at': int(time()), 'text': data['text'], 'result': result}
+                entry = {'id': ident, 'mode': mode, 'language': lang, 'at': int(time()), 'text': data['text'], 'result': result}
                 try:
                     self.store_history((self.history + [entry])[-25:])
                 except OSError:
-                    job['warning'] = 'النتيجة جاهزة بس مقدرناش نحفظها في السجل.'
+                    job['warning'] = loc(lang, 'النتيجة جاهزة بس مقدرناش نحفظها في السجل.', 'The result is ready, but could not be saved to history.')
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -187,10 +190,13 @@ class Handler(BaseHTTPRequestHandler):
         return (f'{COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}' +
                 ('; Secure' if self.server.hosted else ''))
 
+    def tr(self, ar, en):
+        return loc(langcode(self.headers.get('X-Enactus-Language')), ar, en)
+
     def check_host(self):
         if self.headers.get('Host', '').lower() in self.server.hosts:
             return True
-        self.json(400, {'error': 'العنوان ده مش مسموح.'})
+        self.json(400, {'error': self.tr('العنوان ده مش مسموح.', 'This address is not allowed.')})
         return False
 
     def sid(self):
@@ -217,7 +223,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, (ROOT / 'web' / name).read_bytes(), mime)
         sid = self.sid()
         if not sid:
-            return self.json(401, {'error': 'سجّل الدخول الأول.'})
+            return self.json(401, {'error': self.tr('سجّل الدخول الأول.', 'Sign in first.')})
         if path == '/api/session':
             return self.session(sid)
         if path == '/api/history':
@@ -231,48 +237,48 @@ class Handler(BaseHTTPRequestHandler):
                 result = {k: v for k, v in job.items() if k not in ('sid', 'expires')} if job.get('sid') == sid else None
             if result is not None:
                 return self.json(200, result)
-        self.json(404, {'error': 'الطلب مش موجود أو انتهت مدته.'})
+        self.json(404, {'error': self.tr('الطلب مش موجود أو انتهت مدته.', 'The request was not found or has expired.')})
 
     def session(self, sid, cookie=None):
         with self.server.lock:
             token = self.server.sessions.get(sid, {}).get('csrf')
         if not token:
-            return self.json(401, {'error': 'سجّل الدخول الأول.'})
+            return self.json(401, {'error': self.tr('سجّل الدخول الأول.', 'Sign in first.')})
         try:
             keys = {key: bool(value) for key, value in ai.load_keys().items()}
         except (OSError, UnicodeError):
             keys = {}
-        self.json(200, {'csrf': token, 'agents': pipeline.AGENTS, 'keys': keys,
+        self.json(200, {'csrf': token, 'agents': pipeline.AGENTS, 'english_agents': pipeline.ENGLISH_AGENTS, 'keys': keys,
                         'hosted': self.server.hosted}, cookie)
 
     def payload(self):
         if self.headers.get_content_type() != 'application/json' or self.headers.get('Transfer-Encoding'):
-            raise ValueError('الطلب لازم يكون JSON.')
+            raise ValueError(self.tr('الطلب لازم يكون JSON.', 'The request must be JSON.'))
         length = int(self.headers.get('Content-Length', '0'))
         if not 0 < length <= MAX_BODY:
-            raise ValueError('حجم الطلب غير مسموح.')
+            raise ValueError(self.tr('حجم الطلب غير مسموح.', 'Request too large.'))
         data = json.loads(self.rfile.read(length))
         if not isinstance(data, dict):
-            raise ValueError('الطلب مش بالشكل المتوقع.')
+            raise ValueError(self.tr('الطلب مش بالشكل المتوقع.', 'Invalid request format.'))
         return data
 
     def login(self, data):
         p = data.get('password')
         if not isinstance(p, str) or not 1 <= len(p) <= 512:
-            return self.json(400, {'error': 'اكتب الباسورد.'})
+            return self.json(400, {'error': self.tr('اكتب الباسورد.', 'Enter your password.')})
         if not self.server.login_lock.acquire(blocking=False):
-            return self.json(429, {'error': 'فيه محاولة دخول شغالة. جرّب بعد لحظة.'})
+            return self.json(429, {'error': self.tr('فيه محاولة دخول شغالة. جرّب بعد لحظة.', 'A sign-in attempt is already running. Try again in a moment.')})
         try:
             now = monotonic()
             attempts = self.server.logins
             while attempts and attempts[0] < now - 60:
                 attempts.popleft()
             if len(attempts) >= 8:
-                return self.json(429, {'error': 'محاولات دخول كتير. استنى دقيقة وجرب تاني.'})
+                return self.json(429, {'error': self.tr('محاولات دخول كتير. استنى دقيقة وجرب تاني.', 'Too many sign-in attempts. Wait a minute and try again.')})
             prior_sid = self.sid()
             if not compare_digest(derive(p, self.server.salt), self.server.hashed):
                 attempts.append(now)
-                return self.json(401, {'error': 'الباسورد مش صح.'})
+                return self.json(401, {'error': self.tr('الباسورد مش صح.', 'That password is incorrect.')})
             with self.server.lock:
                 self.server.clean()
                 self.server.sessions.pop(prior_sid, None)
@@ -288,21 +294,21 @@ class Handler(BaseHTTPRequestHandler):
         if not self.check_host():
             return
         if self.headers.get('Origin') not in self.server.origins:
-            return self.json(403, {'error': 'افتح الصفحة من عنوان التطبيق نفسه.'})
+            return self.json(403, {'error': self.tr('افتح الصفحة من عنوان التطبيق نفسه.', 'Open the page from the app address.')})
         path = urlsplit(self.path).path
         try:
             data = self.payload()
         except (ValueError, OSError):
-            return self.json(400, {'error': 'الطلب مش بالشكل المتوقع أو حجمه كبير.'})
+            return self.json(400, {'error': self.tr('الطلب مش بالشكل المتوقع أو حجمه كبير.', 'Invalid request format or size.')})
         if path == '/api/login':
             return self.login(data)
         sid = self.sid()
         if not sid:
-            return self.json(401, {'error': 'سجّل الدخول الأول.'})
+            return self.json(401, {'error': self.tr('سجّل الدخول الأول.', 'Sign in first.')})
         with self.server.lock:
             token = self.server.sessions.get(sid, {}).get('csrf', '')
         if not token or self.headers.get('X-CSRF-Token') != token:
-            return self.json(403, {'error': 'حدّث الصفحة وجرب تاني.'})
+            return self.json(403, {'error': self.tr('حدّث الصفحة وجرب تاني.', 'Refresh the page and try again.')})
         if path == '/api/logout':
             with self.server.lock:
                 self.server.sessions.pop(sid, None)
@@ -310,47 +316,47 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/history/clear':
             with self.server.lock:
                 if any(j['status'] == 'running' for j in self.server.jobs.values()):
-                    return self.json(409, {'error': 'استنى الطلب الحالي يخلص قبل ما تمسح السجل.'})
+                    return self.json(409, {'error': self.tr('استنى الطلب الحالي يخلص قبل ما تمسح السجل.', 'Wait for the current request to finish before clearing history.')})
                 try:
                     self.server.store_history([])
                 except OSError:
-                    return self.json(500, {'error': 'مقدرناش نمسح السجل.'})
+                    return self.json(500, {'error': self.tr('مقدرناش نمسح السجل.', 'Could not clear history.')})
             return self.json(200, {'ok': True})
         if path != '/api/jobs':
-            return self.json(404, {'error': 'العنوان مش موجود.'})
+            return self.json(404, {'error': self.tr('العنوان مش موجود.', 'Address not found.')})
         try:
-            mode, params = validate(data)
+            mode, params = validate(data, langcode(self.headers.get('X-Enactus-Language')))
             ident = self.server.spawn(sid, mode, params)
         except ValueError as ex:
             return self.json(400, {'error': str(ex)})
         return self.json(202, {'id': ident})
 
 
-def validate(data):
+def validate(data, lang='ar'):
     mode = data.get('mode')
     bounds = {'team': 4200, 'feedback': 10000, 'research': 180}
     if not isinstance(mode, str) or mode not in bounds:
-        raise ValueError('اختار نوع الطلب.')
+        raise ValueError(loc(lang, 'اختار نوع الطلب.', 'Choose a request type.'))
     text = data.get('text')
     if not isinstance(text, str) or not 2 <= len(text.strip()) <= bounds[mode]:
-        raise ValueError(f'اكتب من حرفين لحد {bounds[mode]} حرف.')
+        raise ValueError(loc(lang, f'اكتب من حرفين لحد {bounds[mode]} حرف.', f'Use 2 to {bounds[mode]} characters.'))
     text.encode('utf-8')
-    params = {'text': text.strip(), 'save': data.get('save') is True}
+    params = {'text': text.strip(), 'language': lang, 'save': data.get('save') is True}
     if mode == 'team':
         agent, query = data.get('agent', 'auto'), data.get('query', '')
         if not isinstance(agent, str) or (agent != 'auto' and agent not in pipeline.AGENTS):
-            raise ValueError('اختار تخصص من الليستة.')
+            raise ValueError(loc(lang, 'اختار تخصص من الليستة.', 'Choose a team role from the list.'))
         if not isinstance(query, str) or len(query) > 180:
-            raise ValueError('خلّي كلمات البحث أقل من 181 حرف.')
+            raise ValueError(loc(lang, 'خلّي كلمات البحث أقل من 181 حرف.', 'Use no more than 180 characters for the search.'))
         query.encode('utf-8')
         demo = data.get('demo') is True
         if not demo and data.get('consent') is not True:
-            raise ValueError('أكّد إن الطلب مفيهوش بيانات شخصية وإنك موافق يتبعت لمزوّدي الذكاء الاصطناعي.')
+            raise ValueError(loc(lang, 'أكّد إن الطلب مفيهوش بيانات شخصية وإنك موافق يتبعت لمزوّدي الذكاء الاصطناعي.', 'Confirm that personal information was removed and you agree to send the request to the AI providers.'))
         params.update(agent=agent, query=query.strip(), demo=demo)
     if mode == 'feedback':
         params['use_ai'] = data.get('use_ai') is True
         if params['use_ai'] and data.get('consent') is not True:
-            raise ValueError('أكّد إنك شلت البيانات الشخصية وإنك موافق يتبعت النص لـ Gemini.')
+            raise ValueError(loc(lang, 'أكّد إنك شلت البيانات الشخصية وإنك موافق يتبعت النص لـ Gemini.', 'Confirm that personal information was removed and you agree to send the text to Gemini.'))
     return mode, params
 
 

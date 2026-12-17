@@ -17,6 +17,14 @@
 
 لو `8000` مستخدم، شغّل `python app.py --port 8001` وافتح `http://127.0.0.1:8001`. لإيقافه اضغط `Ctrl+C`. لو نسيت باسورد النسخة على جهازك: أوقف البرنامج، امسح `.enactus/password.json` بس، وشغّله من جديد. ده مش بيمسح السجل.
 
+## عربي / English
+
+اضغط **AR / EN** في الهيدر. الزر بيغيّر اتجاه الواجهة والخط، والطلبات الجديدة بتستخدم اللغة اللي اخترتها في ردود الفريق وملخص البحث وتحليل التعليقات. التطبيق بيفتكر اختيارك في نفس البراوزر. الطلبات المحفوظة بتفضل بلغتها، وعناوين ومقتطفات المصادر ممكن تظهر بلغتها الأصلية.
+
+Use **AR / EN** at the top to switch the interface, reading direction, and the language for new AI replies and research summaries. The app remembers it in this browser. Saved replies and quotations from sources keep their original language. To start: extract the ZIP, run `python app.py` (or double-click `START-WINDOWS.cmd`), choose a password on first run, then open `http://127.0.0.1:8000` if the browser does not open automatically.
+
+لو عندك النسخة القديمة، فك الجديدة في فولدر جديد للتجربة. لو هتحدّث نفس الفولدر، أوقف البرنامج الأول وحافظ على `keys.txt` القديم وفولدر `.enactus/` لو عايز تحتفظ بالمفاتيح والسجل والباسورد. متبعتهمش لحد.
+
 ## شغل فعلي بالـ AI
 
 - مفتاح [Google AI Studio](https://aistudio.google.com/) في سطر `gemini=` داخل `keys.txt`. استخدم مشروع على **Free tier** من غير Billing، عشان الكود مش بيقدر يعرف لو حسابك مدفوع. المفتاح الواحد بيكفّي لتشغيل كل التخصصات على Gemini لو سبت السطرين التانيين فاضيين.
@@ -45,6 +53,6 @@
 لو كفاية جهازك، متعملش الخطوات دي. `127.0.0.1` مش رابط على الإنترنت. نسخة `http.server` دي لمعاينة صاحب المشروع ببيانات تجريبية، مش استضافة إنتاج لفريق كامل. عنوان Render نفسه هيبقى قابل للوصول من الإنترنت؛ اللي وراه محمي بباسورد واحد. ده مش ضمان إن مفيش حد هيعرف العنوان، ومفيش حسابات أعضاء أو صلاحيات منفصلة.
 
 1. ارفع ملفات المشروع بس على ريبوزيتوري خاص. متضيفش `keys.txt` بعد تعبئته، أو `.enactus/`، أو بيانات المتقدمين. `.gitignore` بيستبعدهم، بس راجع اللي بترفعه.
-2. في Render اعمل **New > Web Service**، اختار الريبو، لغة **Python**، وخطة **Free** لو متاحة عندك. الـ Build Command: `python -m py_compile app.py ai.py main.py pipeline.py research.py`. الـ Start Command: `python app.py`. تقدر تضبط Health Check Path على `/healthz`.
+2. في Render اعمل **New > Web Service**، اختار الريبو، لغة **Python**، وخطة **Free** لو متاحة عندك. الـ Build Command: `python -m py_compile app.py ai.py main.py pipeline.py research.py localization.py`. الـ Start Command: `python app.py`. تقدر تضبط Health Check Path على `/healthz`.
 3. في Environment ضيف `ENACTUS_PASSWORD` بباسورد قوي مختلف، 16 حرف على الأقل. ضيف `GEMINI_API_KEY` ولو محتاج `GROQ_API_KEY` أو `OPENROUTER_API_KEY` كأسرار للـ Free tiers مش داخل Git. التطبيق بيستخدم `PORT` و`RENDER_EXTERNAL_URL` من Render تلقائيًا. افتح رابط `onrender.com` اللي Render بيطلّعه وسجّل بباسورد المعاينة.
 4. اختبر الدخول وجرّب بعينة وهمية الأول. النسخة المجانية بتنام بعد 15 دقيقة من غير استخدام؛ أول فتح بعدها ممكن ياخد حوالي دقيقة. الطلبات الجارية والجلسات والسجل المؤقت بيروحوا لما السيرفر يعيد التشغيل. ما تستخدمش بيانات حساسة على المعاينة، ومتضيفش وسيلة دفع لو عايز تتجنب رسوم استخدام إضافية. للتفاصيل: [Render Free](https://render.com/docs/free) · [Web Services](https://render.com/docs/web-services) · [Environment Variables](https://render.com/docs/environment-variables).

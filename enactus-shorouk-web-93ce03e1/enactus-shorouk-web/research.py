@@ -5,6 +5,7 @@ import json
 import re
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
+from localization import loc
 
 
 def get(url, params):
@@ -25,7 +26,7 @@ def valid_url(url, hosts):
     return p.scheme == 'https' and p.hostname in hosts and not p.username
 
 
-def crossref(q):
+def crossref(q, language):
     data = get('https://api.crossref.org/works', {
         'query.bibliographic': q, 'rows': 5, 'filter': 'type:journal-article',
         'select': 'title,URL,published,container-title,author,abstract',
@@ -44,8 +45,8 @@ def crossref(q):
     return out
 
 
-def wiki(q):
-    lang = 'ar' if re.search('[\u0600-\u06ff]', q) else 'en'
+def wiki(q, language):
+    lang = 'ar' if language == 'ar' and re.search('[\u0600-\u06ff]', q) else 'en'
     host = lang + '.wikipedia.org'
     data = get('https://' + host + '/w/api.php', {
         'action': 'query', 'generator': 'search', 'gsrsearch': q,
@@ -54,7 +55,7 @@ def wiki(q):
         'format': 'json', 'formatversion': 2,
     })
     return [{'title': clean(p['title']), 'url': p['fullurl'], 'source': 'Wikipedia',
-             'detail': 'خلفية عامة، مش مصدر أكاديمي', 'excerpt': clean(p.get('extract'))}
+             'detail': loc(language, 'خلفية عامة، مش مصدر أكاديمي', 'General background, not an academic source'), 'excerpt': clean(p.get('extract'))}
             for p in sorted(data.get('query', {}).get('pages', []), key=lambda p: p.get('index', 0))
             if valid_url(p.get('fullurl'), {host})]
 
@@ -62,13 +63,14 @@ def wiki(q):
 ADAPTERS = {'Crossref': crossref, 'Wikipedia': wiki}
 
 
-def search(q):
+def search(q, language='ar'):
     results, errors = [], []
     with ThreadPoolExecutor(max_workers=len(ADAPTERS)) as pool:
-        tasks = [(name, pool.submit(fn, q)) for name, fn in ADAPTERS.items()]
+        tasks = [(name, pool.submit(fn, q, language)) for name, fn in ADAPTERS.items()]
         for name, task in tasks:
             try:
                 results.extend(task.result())
             except Exception:
                 errors.append(name)
-    return {'results': results, 'unavailable': errors}
+    counts = {name: sum(r['source'] == name for r in results) for name in ADAPTERS}
+    return {'results': results, 'unavailable': errors, 'counts': counts}

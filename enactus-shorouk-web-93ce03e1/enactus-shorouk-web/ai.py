@@ -16,6 +16,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from localization import OUTPUT_AR, OUTPUT_EN, loc
 
 # كل شركة: عنوانها، وطريقة الكلام معاها، واسم متغير البيئة بتاعها.
 PROVIDERS = {
@@ -58,8 +59,8 @@ TEAM = {
             "competes under Enactus Egypt. Your work: screening applicants, writing "
             "interview questions, and scoring each applicant against the rubric. "
             "Rules: score criterion by criterion from the rubric, and write the reason "
-            "for every score. End with a total, a recommendation (رشّح / محتاج مقابلة "
-            "تانية / متقدمش), and one line saying the decision is the president's, not "
+            "for every score. End with a total, a recommendation (recommend / further interview / do not "
+            "recommend for now), and one line saying the decision is the president's, not "
             "yours. Never invent facts about an applicant: if something is missing, "
             "list it as a question to ask them. "
         ),
@@ -83,7 +84,7 @@ TEAM = {
         "system": (
             "You are the content writer and editor of Enactus Shorouk Academy. Your "
             "work: turn rough ideas into final Arabic copy in the team's voice, and "
-            "edit what others wrote. Rules: Egyptian Arabic that sounds like students "
+            "edit what others wrote. Rules: Use a voice that sounds like students "
             "talking, not a company press release. Keep Enactus and technical terms in "
             "English as they are (GOT, Project Report, Enactus, SDG). Keep captions "
             "short: a first line that hooks, then two to four short lines, then "
@@ -98,7 +99,7 @@ TEAM = {
             "You are the Instagram page lead of Enactus Shorouk Academy. Your work: a "
             "monthly publishing plan and a calendar: what we post, on which day, in "
             "which format, and who does it. Rules: build on the dates in the context "
-            "files; if a date is not known, write (يتأكد) next to it. Each item: date, "
+            "files; if a date is not known, label it as to be confirmed. Each item: date, "
             "day, format (بوست / ريل / ستوري / كاروسيل), the idea in one line, the "
             "owner, and the status. You never publish anything: the team publishes by "
             "hand, so end with the ready-to-post list for the week. "
@@ -229,8 +230,9 @@ def call(provider, model, system, user_text, key):
 class Team:
     """الغلاف اللي main.py بيكلمه. بيحدد كل agent هيكلم مين، وبيعدّ النداءات."""
 
-    def __init__(self, demo=False, context=""):
+    def __init__(self, demo=False, context="", language="ar"):
         self.demo = demo
+        self.language = language
         self.context = (context or "").strip()
         self.keys = load_keys()
         self.calls = 0
@@ -247,8 +249,8 @@ class Team:
             # مفيش مفتاح الشركة؟ نروح على Gemini لو موجود.
             if not key and provider != FALLBACK["provider"] and self.keys.get(FALLBACK["provider"]):
                 self.notes.append(
-                    f"{who}: مفيش مفتاح {provider} — هيشتغل على "
-                    f"{FALLBACK['provider']} · {FALLBACK['model']}"
+                    loc(self.language, f"{who}: مفيش مفتاح {provider}، هيشتغل على Gemini",
+                        f"{who}: no {provider} key, using Gemini") + f" · {FALLBACK['model']}"
                 )
                 provider, model = FALLBACK["provider"], FALLBACK["model"]
                 key = self.keys[FALLBACK["provider"]]
@@ -270,13 +272,8 @@ class Team:
 
     def system_for(self, system):
         """بيحط معلومات الفريق (فولدر context) في system prompt كل agent."""
-        if not self.context:
-            return system
-        return (
-            system
-            + "\n\n--- معلومات فريق Enactus الشروق (من فولدر context) ---\n"
-            + self.context
-        )
+        context_block = ("\n\n--- Enactus Shorouk Academy team reference ---\n" + self.context) if self.context else ""
+        return system + context_block + "\n\n" + loc(self.language, OUTPUT_AR, OUTPUT_EN)
 
     def ask(self, who, system, user_text):
         """بيرجع نص الرد من الموديل المسؤول عن الـ who ده."""
@@ -320,4 +317,21 @@ DEMO_ANSWER = (
     "الـ caption:\nبدأنا. Season 2027.\n\n"
     "خطة النشر: الثلاثاء، بوست، المسؤول البراندينج.\n\n"
     "النشر نفسه باليد — البرنامج بيجهّز بس."
+)
+
+DEMO_EN = {
+    "branding": (
+        'Idea: "Day one", a team photo in red and gold with a large headline.\n'
+        'Caption: We have started. Season 2027.\n'
+        'Design brief: dark background, red and gold headlines, logo in the bottom right.'
+    ),
+    "hr": "Example only: 78/100. Recommend a second interview; the final decision stays with the team lead.",
+    "content": "Our first day as a team. Red and gold for Season 2027.",
+    "page": "Tuesday: Day one Instagram post. Owner: Branding. Status: ready for manual publishing.",
+    "projects": "Example: write down the need, identify who experiences it and run five short interviews before choosing a solution.",
+}
+DEMO_ANSWER_EN = (
+    'Day one post: a team photo in red and gold.\n\n'
+    'Caption: We have started. Season 2027.\n\n'
+    'Publishing plan: Tuesday, Instagram post, Branding. The team publishes manually.'
 )
