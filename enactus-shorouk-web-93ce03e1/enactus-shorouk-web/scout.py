@@ -3,7 +3,6 @@ from base64 import urlsafe_b64decode
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import timezone
 from email.utils import parsedate_to_datetime
-from html.parser import HTMLParser
 import json
 import re
 from urllib.error import HTTPError
@@ -17,11 +16,12 @@ import ai
 import main as cli
 from localization import loc
 from research import clean
+from scout_search import configured_provider
 
 PLATFORMS = {'Reddit': 'reddit.com', 'Facebook': 'facebook.com', 'Instagram': 'instagram.com'}
 BACKOFF = {}
 BACKOFF_LOCK = Lock()
-HOSTS = {'patents.google.com', 'news.google.com', 'www.bing.com'}
+HOSTS = {'patents.google.com', 'news.google.com'}
 POST_HOSTS = {
     'Reddit': {'reddit.com', 'www.reddit.com', 'old.reddit.com', 'm.reddit.com'},
     'Facebook': {'facebook.com', 'www.facebook.com', 'm.facebook.com', 'mbasic.facebook.com'},
@@ -142,44 +142,6 @@ def news(query, place, lang, target, location):
     return sorted(out, key=lambda row: (row['meta']['location_mentioned'], len(row['meta']['terms'])), reverse=True)[:6]
 
 
-class BingCards(HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.current, self.depth, self.h2, self.a, self.p = None, 0, False, False, False
-        self.cards = []
-
-    def handle_starttag(self, tag, pairs):
-        attrs = dict(pairs)
-        if tag == 'li':
-            if self.current is not None:
-                self.depth += 1
-            elif 'b_algo' in (attrs.get('class') or '').split():
-                self.current, self.depth = {'title': [], 'excerpt': [], 'url': ''}, 1
-        if self.current is None:
-            return
-        if tag == 'h2': self.h2 = True
-        if tag == 'a' and self.h2 and not self.current['url']:
-            self.a = True; self.current['url'] = attrs.get('href') or ''
-        if tag == 'p' and not self.h2: self.p = True
-
-    def handle_endtag(self, tag):
-        if not self.current:
-            return
-        if tag == 'h2': self.h2 = False
-        if tag == 'a': self.a = False
-        if tag == 'p': self.p = False
-        if tag == 'li':
-            self.depth -= 1
-            if self.depth == 0:
-                self.cards.append(self.current); self.current = None
-                self.h2 = self.a = self.p = False
-
-    def handle_data(self, data):
-        if self.current is not None:
-            if self.a: self.current['title'].append(data)
-            if self.p: self.current['excerpt'].append(data)
-
-
 def post_url(link, platform):
     try:
         p = urlsplit(link)
@@ -216,24 +178,75 @@ def bing_params(platform, query, place, lang):
             'mkt': 'ar-EG' if lang == 'ar' else 'en-US'}
 
 
-def social(platform, query, place, lang, target, location):
-    payload = fetch('www.bing.com', '/search', bing_params(platform, query, place, lang), lang)
-    page = BingCards(); page.feed(payload.decode('utf-8', 'replace'))
-    if not page.cards and b'b_results' not in payload:
-        raise ValueError('No usable search result markup')
-    out = []
-    for raw in page.cards:
-        url = post_url(raw['url'], platform)
-        if not url:
+def display_excerpt(raw):
+    text = clean(raw if isinstance(raw, str) else '', 420)
+    text = re.sub(r'(?<!\w)[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<!\w)@[\w.-]{2,}|(?<!\d)\+?\d(?:[ ().-]*\d){7,}(?!\d)', '…', text)
+    return text[:260]
+
+
+def public_url(url):
+    try:
+        p = urlsplit(url)
+        host = p.hostname or ''
+        if (p.scheme!='https' or p.username or p.password or p.port or len(url)>1600 or
+                not re.fullmatch(r'(?:[a-z0-9-]+\.)+[a-z]{2,24}',host, re.I) or
+                host.endswith(('.local','.internal','.localhost','.test','.invalid','.example','.onion'))):
+            return '', ''
+        # The destination is not fetched by Scout. Drop fragments and common tracking parameters.
+        params = [(k,v) for k,values in parse_qs(p.query).items() for v in values
+                  if not k.lower().startswith('utm_') and k.lower() not in ('fbclid','gclid','mc_cid','mc_eid')]
+        safe_path=p.path or '/'
+        return urlunsplit(('https',host,safe_path,urlencode(params),'')), host
+    except (TypeError,ValueError):
+        return '', ''
+
+
+def public_web(provider,query,place,target,location):
+    groups = {'web': [], 'social': []}; state = {'Public web':'unavailable','Public social':'unavailable'}
+    try:
+        budget = provider.free_budget()
+    except Exception:
+        return groups,state
+    if budget < 1:
+        return groups,{k:'free_limit' for k in state}
+    source_lang='ar' if re.search('[\u0600-\u06ff]',query) else 'en'
+    topic=(query+' '+place).strip()
+    complaint = ' تجارب سكان وشكاوى أو تقارير عن المشكلة' if source_lang=='ar' else ' public accounts, community complaints or local reports about the issue'
+    for i, (name,category) in enumerate((('Public social','social'),('Public web','web'))):
+        if i >= budget:
+            state[name]='free_limit'; continue
+        try:
+            restricted=tuple(PLATFORMS.values())
+            rows=provider.search(topic+complaint,domains=restricted if category=='social' else (),
+                                 exclude=restricted if category=='web' else (),language=source_lang)
+        except HTTPError as error:
+            if error.code in (401,402,403,429,432,433,503): break
             continue
-        title = clean(' '.join(raw['title']), 200)
-        excerpt = clean(' '.join(raw['excerpt']), 230)
-        meta = description(title+' '+excerpt, target, location)
-        if not title or len(meta['terms']) < min(1, len(target)):
+        except Exception:
             continue
-        # Snippets are only used to match; do not display them or send them to Gemini.
-        out.append({'title': title, 'url': url, 'detail': platform, 'date': '', 'excerpt': '', 'meta': meta})
-    return out[:3]
+        for row in rows:
+            if not isinstance(row,dict) or not isinstance(row.get('url'),str):
+                continue
+            excerpt=display_excerpt(row.get('content'))
+            title=display_excerpt(row.get('title'))[:190]
+            if not title: continue
+            meta=description(title+' '+excerpt,target,location)
+            if len(meta['terms']) < min(2,len(target)):
+                continue
+            if category=='social':
+                for platform in PLATFORMS:
+                    url=post_url(row['url'],platform)
+                    if url:
+                        groups['social'].append({'title':title,'url':url,'detail':platform,'source':platform,
+                                                 'index':provider.name,'date':'','excerpt':excerpt,'meta':meta})
+                        break
+            else:
+                url,host=public_url(row['url'])
+                if url and not any(host==d or host.endswith('.'+d) for d in PLATFORMS.values()):
+                    groups['web'].append({'title':title,'url':url,'detail':host,'source':host,
+                                          'index':provider.name,'date':'','excerpt':excerpt,'meta':meta})
+        state[name]='ok' if groups[category] else 'empty'
+    return groups,state
 
 
 def safe_rows(rows, groups, lang):
@@ -251,13 +264,13 @@ def safe_rows(rows, groups, lang):
         if lang == 'en' and re.search('[\u0600-\u06FF]',text):
             continue
         refs = list(dict.fromkeys(r for r in refs if isinstance(r,str) and r in allowed))[:4]
-        category = {'signal': {'news','social'}, 'prior_art': {'patents'}}.get(kind)
+        category = {'signal': {'news','social','web'}, 'prior_art': {'patents'}}.get(kind)
         if category is not None:
             refs = [ref for ref in refs if allowed[ref] in category]
             if not refs: continue
         out.append({'kind':kind, 'text':text.strip()[:430], 'refs':refs})
     required = {'gap','next_check'}
-    if groups['news'] or groups['social']:
+    if any(groups.get(c) for c in ('news','social','web')):
         required.add('signal')
     if groups['patents']:
         required.add('prior_art')
@@ -266,8 +279,8 @@ def safe_rows(rows, groups, lang):
 
 def basic(groups, lang):
     rows = []
-    if groups['news'] or groups['social']:
-        refs = [r['id'] for r in (groups['social'][:2]+groups['news'][:2])]
+    if any(groups.get(c) for c in ('news','social','web')):
+        refs = [r['id'] for r in (groups['social'][:2]+groups['news'][:2]+groups.get('web',[])[:2])]
         rows.append({'kind':'signal','refs':refs,'text':loc(lang,
             'اللينكات دي مؤشرات أولية مرتبطة بالموضوع. اقرأ النص الأصلي واتأكد من المكان والتاريخ وإنه شكوى فعلية قبل ما تحسبه دليل.',
             'These links are initial leads. Read each original, confirm its place and date, and check that it actually reports the problem before counting it as evidence.')})
@@ -290,12 +303,12 @@ def run(data, emit):
     if not target:
         raise ValueError(loc(lang,'اكتب كلمتين أو أكتر عن المشكلة نفسها.','Enter at least two words about the problem itself.'))
     emit('progress', loc(lang,'بندور على براءات وأخبار ولينكات عامة…','Searching patents, news and public links…'))
-    groups = {'patents':[], 'news':[], 'social':[]}; coverage = {}; seen = set()
+    groups = {'patents':[], 'news':[], 'social':[], 'web':[]}; coverage = {}; seen = set()
+    provider = configured_provider()
     tasks = {'Google Patents': ('patents', patents), 'Google News': ('news', news)}
-    for platform in PLATFORMS:
-        tasks[platform] = ('social', lambda *args, plt=platform: social(plt, *args))
-    with ThreadPoolExecutor(max_workers=5) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         work = {pool.submit(fn, query, place, lang, target, location):(name, cat) for name, (cat,fn) in tasks.items()}
+        optional = pool.submit(public_web, provider, query, place, target, location) if provider else None
         for future in as_completed(work):
             name, category = work[future]
             try:
@@ -308,6 +321,17 @@ def run(data, emit):
                 coverage[name] = {'status':'ok' if n else 'empty', 'count':n}
             except Exception:  # An upstream shape or network change must not discard other sources.
                 coverage[name] = {'status':'unavailable','count':0}
+        extra, state = optional.result() if optional else ({'web': [],'social': []}, {'Public web': 'not_configured','Public social': 'not_configured'})
+        for category, key in [('web','Public web'),('social','Public social')]:
+            for row in extra[category]:
+                url_key = row['url'].rstrip('/')
+                if url_key not in seen:
+                    seen.add(url_key); groups[category].append(row)
+            coverage[key] = {'status':state[key],'count':len(groups[category])}
+        if provider:
+            for platform in PLATFORMS:
+                n = sum(r['source']==platform for r in groups['social'])
+                coverage[platform] = {'status': ('ok' if n else 'empty') if state['Public social']=='ok' else state['Public social'], 'count':n}
     for link in data.get('links', []):
         for platform in PLATFORMS:
             url = post_url(link, platform)
@@ -318,7 +342,7 @@ def run(data, emit):
                 break
     order = {p: i for i,p in enumerate(PLATFORMS)}
     groups['social'].sort(key=lambda r: (order[r['source']], r.get('provided',False)))
-    for category, prefix in [('patents','P'),('news','N'),('social','S')]:
+    for category, prefix in [('patents','P'),('news','N'),('web','W'),('social','S')]:
         for idx,row in enumerate(groups[category],1): row['id']=f'{prefix}{idx}'
     if data.get('links'):
         n = sum(bool(r.get('provided')) for r in groups['social'])
@@ -328,10 +352,10 @@ def run(data, emit):
         public[category] = []
         for row in items:
             item = {k:v for k,v in row.items() if k!='meta'}
-            if place and category in ('news','social'):
+            if place and category in ('news','social','web'):
                 item['place_mentioned'] = bool(row['meta'].get('location_mentioned'))
             public[category].append(item)
-    coverage = [{'source':name, **coverage[name]} for name in ('Google Patents','Google News',*PLATFORMS,'Manual') if name in coverage]
+    coverage = [{'source':name, **coverage[name]} for name in ('Google Patents','Google News','Public web','Public social',*PLATFORMS,'Manual') if name in coverage]
     searches = [{'source':platform,'url':'https://www.bing.com/search?'+urlencode(bing_params(platform,query,place,lang))} for platform in PLATFORMS]
     manual_search = {'patents': 'https://patents.google.com/?'+urlencode({'q':query}),
                      'news': 'https://news.google.com/search?'+urlencode({'q': (query+' '+place).strip()})}

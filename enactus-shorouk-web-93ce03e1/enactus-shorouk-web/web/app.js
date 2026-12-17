@@ -244,6 +244,7 @@ function scoutURL(raw, lane) {
     if (lane === 'patents' && host === 'patents.google.com' && u.pathname.startsWith('/patent/')) return u;
     if (lane === 'news' && host === 'news.google.com' && u.pathname.startsWith('/rss/articles/')) return u;
     if (lane === 'search' && host === 'www.bing.com' && u.pathname === '/search') return u;
+    if (lane === 'web' && /^(?:[a-z0-9-]+\.)+[a-z]{2,24}$/i.test(host) && !/\.(?:local|internal|localhost|test|invalid|example|onion)$/i.test(host)) return u;
     if (lane === 'lookup' && ((host === 'patents.google.com' && u.pathname === '/') || (host === 'news.google.com' && u.pathname === '/search'))) return u;
     if (lane === 'social' && /^(?:(?:www|m|old|mbasic)\.)?(?:reddit\.com|facebook\.com|instagram\.com)$/.test(host)) return u;
   } catch {}
@@ -264,14 +265,17 @@ function scoutResult(container, data) {
   const categories = [
     ['patents', tr('براءات وحلول سابقة', 'Patents and prior art'), tr('مفيش منشورات براءات رجعت للكلمات دي. جرّب وصف تقني أقصر بالإنجليزي.', 'No patent publications matched. Try a shorter English description of the technology.')],
     ['news', tr('أخبار وتقارير', 'News and reporting'), tr('مفيش تقارير مطابقة رجعت. جرّب كلمات أبسط أو اسم المنطقة بشكل تاني.', 'No matching reports were returned. Try simpler terms or another spelling of the place.')],
+    ['web', tr('شكاوى وتقارير من الويب العام', 'Public web reports and complaints'), tr('مفيش نتايج من البحث العام. المصادر اللي رجعت في الأقسام التانية لسه متاحة.', 'No general web results. Other returned sources are still shown.')],
     ['social', tr('لينكات بوستات عامة', 'Public post leads'), tr('مفيش بوستات مباشرة مطابقة رجعت من البحث. ده مش معناه إن مفيش شكاوى.', 'The search returned no matching direct posts. That does not mean there are no complaints.')],
   ];
   const refs = new Map();
   const evidence = card(tr('الأدلة الأولية', 'Source leads'));
   const stats = widget('div', 'scout-coverage');
   (data.coverage || []).forEach(s => {
-    const name = s.source === 'Manual' ? tr('لينكات مضافة يدويًا','Manually added') : s.source;
-    const value = s.status === 'ok' ? s.count : s.status === 'empty' ? tr('مفيش نتائج مطابقة','No matching results') : tr('المصدر مش متاح','Source unavailable');
+    const names={Manual:tr('لينكات مضافة يدويًا','Manually added'), 'Public web':tr('Tavily: الويب العام','Tavily: public web'), 'Public social':tr('Tavily: السوشيال العام','Tavily: public social')};
+    const name=names[s.source] || s.source;
+    const outcomes={empty:tr('مفيش نتائج مطابقة','No matching results'), not_configured:tr('مفيش مفتاح، البحث الأساسي شغال','No key, basic search still available'), free_limit:tr('الحد المجاني مش متاح','Free allowance not available'), unavailable:tr('المصدر مش متاح','Source unavailable')};
+    const value=s.status==='ok' ? String(s.count) : outcomes[s.status] || outcomes.unavailable;
     stats.append(widget('span', '', `${name}: ${value}`));
   });
   evidence.append(stats);
@@ -292,10 +296,12 @@ function scoutResult(container, data) {
         sub.dir = 'auto'; item.append(sub);
       }
       if (s.excerpt) {
+        if (s.index) item.append(widget('p','hint',tr('مقتطف من فهرس', 'Excerpt indexed by') + ' ' + s.index));
         const excerpt = widget('p', '', s.excerpt);
         excerpt.dir='auto'; item.append(excerpt);
       }
       if (typeof s.place_mentioned === 'boolean') item.append(widget('p','hint',s.place_mentioned ? tr('المكان مذكور في نتيجة البحث؛ اتأكد من المصدر.', 'Place mentioned in search metadata; verify in the original.') : tr('المكان المطلوب مش مؤكد من نتيجة البحث.', 'Requested location is not confirmed by the search result.')));
+      if (key==='web') item.append(widget('p','hint',tr('نتيجة بحث مبدئية. اتأكد من هوية المصدر والمحتوى قبل الاستشهاد.', 'Search lead. Check the publisher and original content before citing it.')));
       if (key==='social') item.append(widget('p','hint',s.provided ? tr('لينك ضفته بنفسك. التطبيق مقراش البوست.', 'You provided this link. The app did not read the post.') : tr('مفهرس من بحث عام. افتح البوست واتأكد منه بنفسك.', 'Indexed by public search. Open the post and check it yourself.')));
       results.append(item);
     });
