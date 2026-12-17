@@ -24,7 +24,12 @@ from localization import langcode, loc
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / '.enactus'
 ASSETS = {'/': ('index.html', 'text/html'), '/app.css': ('app.css', 'text/css'),
-          '/app.js': ('app.js', 'text/javascript'), '/mark.svg': ('mark.svg', 'image/svg+xml')}
+          '/app.js': ('app.js', 'text/javascript'), '/mark.svg': ('mark.svg', 'image/svg+xml'),
+          '/favicon.svg': ('favicon.svg', 'image/svg+xml')}
+for asset in ('playfair-display', 'ibm-plex-sans', 'ibm-plex-sans-arabic-400',
+              'ibm-plex-sans-arabic-600', 'ibm-plex-sans-arabic-700'):
+    rel = f'fonts/{asset}.woff2'
+    ASSETS['/' + rel] = (rel, 'font/woff2')
 COOKIE = 'enactus_session'
 ITERATIONS = 400_000
 SESSION_SECONDS = 8 * 3600
@@ -167,13 +172,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, status, body=b'', mime='application/json', cookie=None):
         self.send_response(status)
-        self.send_header('Content-Type', mime + '; charset=utf-8')
+        self.send_header('Content-Type', mime if mime == 'font/woff2' else mime + '; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('X-Frame-Options', 'DENY')
         self.send_header('Referrer-Policy', 'no-referrer')
-        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         if cookie is not None:
             self.send_header('Set-Cookie', cookie)
         self.end_headers()
