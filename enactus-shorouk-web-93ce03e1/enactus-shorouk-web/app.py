@@ -1,0 +1,391 @@
+"""Start with: python app.py. A single-owner preview, not a public team server."""
+import argparse
+from collections import deque
+from getpass import getpass
+from hashlib import pbkdf2_hmac
+from hmac import compare_digest
+from http.cookies import CookieError, SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+from secrets import token_hex, token_urlsafe
+from threading import Lock, Thread, Timer
+from time import monotonic, time
+from urllib.parse import urlsplit
+import webbrowser
+
+import ai
+import pipeline
+import research
+
+ROOT = Path(__file__).resolve().parent
+STATE = ROOT / '.enactus'
+ASSETS = {'/': ('index.html', 'text/html'), '/app.css': ('app.css', 'text/css'),
+          '/app.js': ('app.js', 'text/javascript'), '/mark.svg': ('mark.svg', 'image/svg+xml')}
+COOKIE = 'enactus_session'
+ITERATIONS = 400_000
+SESSION_SECONDS = 8 * 3600
+JOB_SECONDS = 3600
+MAX_BODY = 75_000
+
+
+def derive(password, salt):
+    return pbkdf2_hmac('sha256', password.encode(), bytes.fromhex(salt), ITERATIONS).hex()
+
+
+def credentials(hosted):
+    password = os.environ.get('ENACTUS_PASSWORD', '')
+    if hosted or password:
+        if len(password) < 16:
+            raise ValueError('Set ENACTUS_PASSWORD to at least 16 characters before starting the hosted preview.')
+        salt = token_hex(16)
+        return salt, derive(password, salt)
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    target = STATE / 'password.json'
+    if target.exists():
+        item = json.loads(target.read_text(encoding='utf-8'))
+        if not (re.fullmatch(r'[a-f0-9]{32}', item['salt']) and re.fullmatch(r'[a-f0-9]{64}', item['hash'])):
+            raise ValueError('Password file is invalid. See README.md for password reset.')
+        return item['salt'], item['hash']
+    print('First run: choose a password of at least 12 characters. The terminal will not display it.')
+    try:
+        password = getpass('New password: ')
+        confirm = getpass('Repeat password: ')
+    except (EOFError, KeyboardInterrupt):
+        raise ValueError('Password setup stopped. Run python app.py from an interactive terminal.') from None
+    if password != confirm or not 12 <= len(password) <= 512:
+        raise ValueError('Passwords must match and be 12 to 512 characters. Restart to try again.')
+    salt = token_hex(16)
+    hashed = derive(password, salt)
+    with os.fdopen(os.open(target, os.O_WRONLY | os.O_EXCL | os.O_CREAT, 0o600), 'w', encoding='utf-8') as f:
+        json.dump({'salt': salt, 'hash': hashed}, f)
+    return salt, hashed
+
+
+class App(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 24
+
+    def __init__(self, address, origins, salt, hashed, hosted):
+        super().__init__(address, Handler)
+        self.origins = origins
+        self.hosts = {urlsplit(origin).netloc for origin in origins}
+        self.salt, self.hashed, self.hosted = salt, hashed, hosted
+        self.lock = Lock()
+        self.login_lock = Lock()
+        self.logins = deque()
+        self.sessions = {}
+        self.jobs = {}
+        self.history = []
+        self.history_path = STATE / 'history.json'
+        if not hosted:
+            STATE.mkdir(mode=0o700, exist_ok=True)
+            if self.history_path.exists():
+                try:
+                    self.history = json.loads(self.history_path.read_text(encoding='utf-8'))[-25:]
+                except (OSError, ValueError, TypeError):
+                    print('History file could not be read. History starts empty.')
+
+    def get_request(self):
+        conn, addr = super().get_request()
+        conn.settimeout(12)
+        return conn, addr
+
+    def clean(self):
+        now = monotonic()
+        self.sessions = {k: v for k, v in self.sessions.items() if v['expires'] > now}
+        self.jobs = {k: v for k, v in self.jobs.items()
+                     if v['status'] == 'running' or v['expires'] > now}
+
+    def store_history(self, records):
+        if not self.hosted:
+            temp = self.history_path.with_suffix('.tmp')
+            try:
+                with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600),
+                               'w', encoding='utf-8') as f:
+                    json.dump(records, f, ensure_ascii=False)
+                temp.replace(self.history_path)
+            finally:
+                temp.unlink(missing_ok=True)
+        self.history = records
+
+    def spawn(self, sid, mode, data):
+        ident = token_urlsafe(15)
+        with self.lock:
+            self.clean()
+            if any(j['status'] == 'running' for j in self.jobs.values()):
+                raise ValueError('فيه طلب شغال حاليًا. استنى لما يخلص وجرب تاني.')
+            if len(self.jobs) >= 20:
+                for old, _ in sorted(self.jobs.items(), key=lambda kv: kv[1]['expires'])[:-19]:
+                    self.jobs.pop(old, None)
+            self.jobs[ident] = {'sid': sid, 'mode': mode, 'status': 'running', 'progress': 'الطلب بدأ…',
+                                'expires': monotonic() + JOB_SECONDS}
+        Thread(target=self.run, args=(ident, mode, data), daemon=True).start()
+        return ident
+
+    def run(self, ident, mode, data):
+        def emit(key, value):
+            with self.lock:
+                self.jobs[ident][key] = value
+        error = ''
+        try:
+            if mode == 'team':
+                result = pipeline.team_run(data, emit)
+            elif mode == 'research':
+                emit('progress', 'بندور في Crossref وWikipedia…')
+                result = research.search(data['text'])
+            else:
+                emit('progress', 'بنحسب الكلمات المشتركة من غير ما نفتح أي جروب…')
+                result = pipeline.feedback(data, emit)
+        except ValueError as ex:
+            result, error = None, str(ex)
+        except Exception:
+            result, error = None, 'محصلش اتصال سليم أو حصل خطأ غير متوقع. جرّب تاني.'
+        with self.lock:
+            job = self.jobs[ident]
+            job.update(status=('error' if error else 'done'), result=result, error=error,
+                       expires=monotonic() + JOB_SECONDS, progress=('وقف' if error else 'خلص'))
+            if not error and mode != 'feedback' and data.get('save'):
+                entry = {'id': ident, 'mode': mode, 'at': int(time()), 'text': data['text'], 'result': result}
+                try:
+                    self.store_history((self.history + [entry])[-25:])
+                except OSError:
+                    job['warning'] = 'النتيجة جاهزة بس مقدرناش نحفظها في السجل.'
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = 'EnactusPreview'
+    sys_version = ''
+
+    def log_message(self, fmt, *args):
+        pass  # Request URLs, user inputs and secrets are not logged.
+
+    def reply(self, status, body=b'', mime='application/json', cookie=None):
+        self.send_response(status)
+        self.send_header('Content-Type', mime + '; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        if cookie is not None:
+            self.send_header('Set-Cookie', cookie)
+        self.end_headers()
+        if self.command != 'HEAD':
+            try:
+                self.wfile.write(body)
+            except (OSError, TimeoutError):
+                pass
+
+    def json(self, status, item, cookie=None):
+        self.reply(status, json.dumps(item, ensure_ascii=False).encode('utf-8'), cookie=cookie)
+
+    def cookie(self, value='', age=0):
+        return (f'{COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}' +
+                ('; Secure' if self.server.hosted else ''))
+
+    def check_host(self):
+        if self.headers.get('Host', '').lower() in self.server.hosts:
+            return True
+        self.json(400, {'error': 'العنوان ده مش مسموح.'})
+        return False
+
+    def sid(self):
+        try:
+            cookie = SimpleCookie(self.headers.get('Cookie', ''))
+            sid = cookie[COOKIE].value
+        except (KeyError, ValueError, CookieError):
+            return None
+        with self.server.lock:
+            self.server.clean()
+            return sid if sid in self.server.sessions else None
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path == '/healthz':
+            return self.json(200, {'ok': True})
+        if not self.check_host():
+            return
+        if path in ASSETS:
+            name, mime = ASSETS[path]
+            return self.reply(200, (ROOT / 'web' / name).read_bytes(), mime)
+        sid = self.sid()
+        if not sid:
+            return self.json(401, {'error': 'سجّل الدخول الأول.'})
+        if path == '/api/session':
+            return self.session(sid)
+        if path == '/api/history':
+            with self.server.lock:
+                result = list(reversed(self.server.history))
+            return self.json(200, {'history': result})
+        match = re.fullmatch(r'/api/jobs/([A-Za-z0-9_-]{20})', path)
+        if match:
+            with self.server.lock:
+                job = self.server.jobs.get(match[1], {})
+                result = {k: v for k, v in job.items() if k not in ('sid', 'expires')} if job.get('sid') == sid else None
+            if result is not None:
+                return self.json(200, result)
+        self.json(404, {'error': 'الطلب مش موجود أو انتهت مدته.'})
+
+    def session(self, sid, cookie=None):
+        with self.server.lock:
+            token = self.server.sessions.get(sid, {}).get('csrf')
+        if not token:
+            return self.json(401, {'error': 'سجّل الدخول الأول.'})
+        try:
+            keys = {key: bool(value) for key, value in ai.load_keys().items()}
+        except (OSError, UnicodeError):
+            keys = {}
+        self.json(200, {'csrf': token, 'agents': pipeline.AGENTS, 'keys': keys,
+                        'hosted': self.server.hosted}, cookie)
+
+    def payload(self):
+        if self.headers.get_content_type() != 'application/json' or self.headers.get('Transfer-Encoding'):
+            raise ValueError('الطلب لازم يكون JSON.')
+        length = int(self.headers.get('Content-Length', '0'))
+        if not 0 < length <= MAX_BODY:
+            raise ValueError('حجم الطلب غير مسموح.')
+        data = json.loads(self.rfile.read(length))
+        if not isinstance(data, dict):
+            raise ValueError('الطلب مش بالشكل المتوقع.')
+        return data
+
+    def login(self, data):
+        p = data.get('password')
+        if not isinstance(p, str) or not 1 <= len(p) <= 512:
+            return self.json(400, {'error': 'اكتب الباسورد.'})
+        if not self.server.login_lock.acquire(blocking=False):
+            return self.json(429, {'error': 'فيه محاولة دخول شغالة. جرّب بعد لحظة.'})
+        try:
+            now = monotonic()
+            attempts = self.server.logins
+            while attempts and attempts[0] < now - 60:
+                attempts.popleft()
+            if len(attempts) >= 8:
+                return self.json(429, {'error': 'محاولات دخول كتير. استنى دقيقة وجرب تاني.'})
+            prior_sid = self.sid()
+            if not compare_digest(derive(p, self.server.salt), self.server.hashed):
+                attempts.append(now)
+                return self.json(401, {'error': 'الباسورد مش صح.'})
+            with self.server.lock:
+                self.server.clean()
+                self.server.sessions.pop(prior_sid, None)
+                if len(self.server.sessions) >= 16:
+                    self.server.sessions.pop(next(iter(self.server.sessions)))
+                sid = token_urlsafe(32)
+                self.server.sessions[sid] = {'expires': now + SESSION_SECONDS, 'csrf': token_urlsafe(32)}
+            return self.session(sid, self.cookie(sid, SESSION_SECONDS))
+        finally:
+            self.server.login_lock.release()
+
+    def do_POST(self):
+        if not self.check_host():
+            return
+        if self.headers.get('Origin') not in self.server.origins:
+            return self.json(403, {'error': 'افتح الصفحة من عنوان التطبيق نفسه.'})
+        path = urlsplit(self.path).path
+        try:
+            data = self.payload()
+        except (ValueError, OSError):
+            return self.json(400, {'error': 'الطلب مش بالشكل المتوقع أو حجمه كبير.'})
+        if path == '/api/login':
+            return self.login(data)
+        sid = self.sid()
+        if not sid:
+            return self.json(401, {'error': 'سجّل الدخول الأول.'})
+        with self.server.lock:
+            token = self.server.sessions.get(sid, {}).get('csrf', '')
+        if not token or self.headers.get('X-CSRF-Token') != token:
+            return self.json(403, {'error': 'حدّث الصفحة وجرب تاني.'})
+        if path == '/api/logout':
+            with self.server.lock:
+                self.server.sessions.pop(sid, None)
+            return self.json(200, {'ok': True}, self.cookie())
+        if path == '/api/history/clear':
+            with self.server.lock:
+                if any(j['status'] == 'running' for j in self.server.jobs.values()):
+                    return self.json(409, {'error': 'استنى الطلب الحالي يخلص قبل ما تمسح السجل.'})
+                try:
+                    self.server.store_history([])
+                except OSError:
+                    return self.json(500, {'error': 'مقدرناش نمسح السجل.'})
+            return self.json(200, {'ok': True})
+        if path != '/api/jobs':
+            return self.json(404, {'error': 'العنوان مش موجود.'})
+        try:
+            mode, params = validate(data)
+            ident = self.server.spawn(sid, mode, params)
+        except ValueError as ex:
+            return self.json(400, {'error': str(ex)})
+        return self.json(202, {'id': ident})
+
+
+def validate(data):
+    mode = data.get('mode')
+    bounds = {'team': 4200, 'feedback': 10000, 'research': 180}
+    if not isinstance(mode, str) or mode not in bounds:
+        raise ValueError('اختار نوع الطلب.')
+    text = data.get('text')
+    if not isinstance(text, str) or not 2 <= len(text.strip()) <= bounds[mode]:
+        raise ValueError(f'اكتب من حرفين لحد {bounds[mode]} حرف.')
+    text.encode('utf-8')
+    params = {'text': text.strip(), 'save': data.get('save') is True}
+    if mode == 'team':
+        agent, query = data.get('agent', 'auto'), data.get('query', '')
+        if not isinstance(agent, str) or (agent != 'auto' and agent not in pipeline.AGENTS):
+            raise ValueError('اختار تخصص من الليستة.')
+        if not isinstance(query, str) or len(query) > 180:
+            raise ValueError('خلّي كلمات البحث أقل من 181 حرف.')
+        query.encode('utf-8')
+        demo = data.get('demo') is True
+        if not demo and data.get('consent') is not True:
+            raise ValueError('أكّد إن الطلب مفيهوش بيانات شخصية وإنك موافق يتبعت لمزوّدي الذكاء الاصطناعي.')
+        params.update(agent=agent, query=query.strip(), demo=demo)
+    if mode == 'feedback':
+        params['use_ai'] = data.get('use_ai') is True
+        if params['use_ai'] and data.get('consent') is not True:
+            raise ValueError('أكّد إنك شلت البيانات الشخصية وإنك موافق يتبعت النص لـ Gemini.')
+    return mode, params
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--no-browser', action='store_true')
+    parser.add_argument('--port', type=int, default=8000)
+    args = parser.parse_args()
+    hosted = bool(os.environ.get('RENDER_EXTERNAL_URL'))
+    try:
+        salt, hashed = credentials(hosted)
+        if hosted:
+            origin = os.environ['RENDER_EXTERNAL_URL'].rstrip('/')
+            if not re.fullmatch(r'https://[a-z0-9][a-z0-9.-]*\.onrender\.com', origin):
+                raise ValueError('Unexpected Render URL. Use the default onrender.com HTTPS address.')
+            address = ('0.0.0.0', int(os.environ.get('PORT', '10000')))
+            origins = {origin}
+        else:
+            address = ('127.0.0.1', args.port)
+            origin = f'http://127.0.0.1:{args.port}'
+            origins = {origin, f'http://localhost:{args.port}'}
+        with App(address, origins, salt, hashed, hosted) as server:
+            print(f'Enactus Shorouk • {origin}', flush=True)
+            if not hosted and not args.no_browser:
+                timer = Timer(0.25, webbrowser.open, (origin,))
+                timer.daemon = True
+                timer.start()
+            server.serve_forever()
+    except KeyboardInterrupt:
+        print('\nStopped.')
+    except (ValueError, OSError, KeyError) as ex:
+        print(f'Could not start: {ex}')
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

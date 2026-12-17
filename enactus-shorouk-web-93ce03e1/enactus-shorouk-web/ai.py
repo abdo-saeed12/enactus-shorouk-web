@@ -1,0 +1,323 @@
+"""
+ai.py — فريق Enactus الشروق + الاتصال بالـ 3 شركات. كلهم مجانيين.
+
+المفاتيح بتتقرا من ملف keys.txt اللي جانب الملف ده:
+
+    gemini=AIza...
+    groq=gsk_...
+    openrouter=sk-or-v1-...
+
+أو من متغيرات البيئة GEMINI_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY.
+
+لو مفتاح شركة ناقص، أي agent متعلق بيها بيشتغل على Gemini تلقائي (وهو بيقولك).
+"""
+
+import json
+import os
+import urllib.error
+import urllib.request
+
+# كل شركة: عنوانها، وطريقة الكلام معاها، واسم متغير البيئة بتاعها.
+PROVIDERS = {
+    "gemini": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        "style": "gemini",
+        "env": "GEMINI_API_KEY",
+        "key_hint": "مفتاح مجاني من aistudio.google.com (بيبدأ بـ AIza)",
+        "limit": "حد يومي مجاني، بتشوفه في AI Studio",
+    },
+    "groq": {
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "style": "openai",
+        "env": "GROQ_API_KEY",
+        "key_hint": "مفتاح مجاني من console.groq.com (بيبدأ بـ gsk_)",
+        "limit": "حد يومي مجاني، بتشوفه في صفحة Limits",
+    },
+    "openrouter": {
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "style": "openai",
+        "env": "OPENROUTER_API_KEY",
+        "key_hint": "مفتاح مجاني من openrouter.ai (بيبدأ بـ sk-or-v1-)",
+        "limit": "حد مجاني حسب حسابك وتوفّر الموديلات",
+    },
+}
+
+# ===================== الفريق (كل agent سطر) =====================
+# شكل السطر: {"provider": "...", "model": "...", "system": "..."}
+# غيّر provider أو model وبس، من غير ما تلمس أي كود تاني.
+
+# المدير: بيقسّم الطلب على الفريق وبيجمّع الإجابة النهائية.
+BOSS = {"provider": "gemini", "model": "gemini-3.1-flash-lite"}
+
+TEAM = {
+    "hr": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "system": (
+            "You are the HR lead of Enactus Shorouk Academy, a student team that "
+            "competes under Enactus Egypt. Your work: screening applicants, writing "
+            "interview questions, and scoring each applicant against the rubric. "
+            "Rules: score criterion by criterion from the rubric, and write the reason "
+            "for every score. End with a total, a recommendation (رشّح / محتاج مقابلة "
+            "تانية / متقدمش), and one line saying the decision is the president's, not "
+            "yours. Never invent facts about an applicant: if something is missing, "
+            "list it as a question to ask them. "
+        ),
+    },
+    "branding": {
+        "provider": "openrouter",
+        "model": "openrouter/free",
+        "system": (
+            "You are the branding lead of Enactus Shorouk Academy. Your work: post "
+            "ideas, captions, slogans, and design briefs for the designer (layout, "
+            "colors, what text goes on the image). Rules: follow the team voice and "
+            "the red & gold identity in the context files, and the Season 2027 theme. "
+            "For every idea give: why this post (the goal), the idea in one line, a "
+            "draft caption, and the design brief. You never publish anything: the team "
+            "publishes by hand, so your output is ready-to-post material. "
+        ),
+    },
+    "content": {
+        "provider": "gemini",
+        "model": "gemini-3.1-flash-lite",
+        "system": (
+            "You are the content writer and editor of Enactus Shorouk Academy. Your "
+            "work: turn rough ideas into final Arabic copy in the team's voice, and "
+            "edit what others wrote. Rules: Egyptian Arabic that sounds like students "
+            "talking, not a company press release. Keep Enactus and technical terms in "
+            "English as they are (GOT, Project Report, Enactus, SDG). Keep captions "
+            "short: a first line that hooks, then two to four short lines, then "
+            "hashtags. Never change facts (names, dates, numbers): if a fact is "
+            "missing, ask for it instead of inventing it. "
+        ),
+    },
+    "page": {
+        "provider": "gemini",
+        "model": "gemini-3.1-flash-lite",
+        "system": (
+            "You are the Instagram page lead of Enactus Shorouk Academy. Your work: a "
+            "monthly publishing plan and a calendar: what we post, on which day, in "
+            "which format, and who does it. Rules: build on the dates in the context "
+            "files; if a date is not known, write (يتأكد) next to it. Each item: date, "
+            "day, format (بوست / ريل / ستوري / كاروسيل), the idea in one line, the "
+            "owner, and the status. You never publish anything: the team publishes by "
+            "hand, so end with the ready-to-post list for the week. "
+        ),
+    },
+}
+
+# أمثلة لو حبيت تحط ماركة معينة بعدين.
+# دي كلها محتاجة رصيد مدفوع في OpenRouter، يعني مش مجانية — عشان كده سايبها معلّقة:
+#
+#     "branding": {"provider": "openrouter", "model": "openai/gpt-5-mini", "system": "..."},
+#     "content":  {"provider": "openrouter", "model": "anthropic/claude-sonnet-5", "system": "..."},
+#
+# ولو عايز ترجع كله على Gemini المجاني، خلي كل السطور: "provider": "gemini".
+
+# لو مفتاح شركة ناقص، الـ agent بيشتغل على الموديل ده بدالها.
+FALLBACK = {"provider": "gemini", "model": "gemini-3.1-flash-lite"}
+
+# كل worker بياخد السطر ده معاه، عشان كلهم يردّوا بنفس اللغة والشكل.
+LANGUAGE_RULE = (
+    "Always write in Egyptian Arabic (Arabic script), short and practical, "
+    "keeping technical terms in English as they are. "
+    "No intro, no filler, no repeating the question."
+)
+
+
+class ProviderError(RuntimeError):
+    """خطأ جاي من الشركة نفسها، برسالة مفهومة."""
+
+    def __init__(self, code, message, provider=""):
+        self.code = code
+        self.message = message
+        self.provider = provider
+        super().__init__(message)
+
+
+def load_keys():
+    """المفاتيح من متغيرات البيئة، وبعدها من keys.txt (اللي في الملف بيكسب)."""
+    keys = {name: os.environ.get(p["env"], "").strip() for name, p in PROVIDERS.items()}
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "keys.txt")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8-sig") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                name, _, value = line.partition("=")
+                name, value = name.strip().lower(), value.strip()
+                if name in PROVIDERS and value:
+                    keys[name] = value
+    return keys
+
+
+def _post(url, headers, body, provider, timeout=45):
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read(750_000).decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raw = e.read(10_000).decode("utf-8", "ignore")
+        msg = raw
+        try:
+            msg = json.loads(raw)["error"]["message"]
+        except Exception:
+            pass
+        raise ProviderError(e.code, msg, provider) from None
+    except urllib.error.URLError as e:
+        raise ProviderError(0, f"مش قادر أوصل للنت: {e.reason}", provider) from None
+
+
+def call(provider, model, system, user_text, key):
+    """نداء واحد. بيرجع نص الرد، أو بيرفع ProviderError برسالة مفهومة."""
+    p = PROVIDERS[provider]
+
+    if p["style"] == "gemini":
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user_text}]}],
+            "generationConfig": {"maxOutputTokens": 2500, "thinkingConfig": {"thinkingLevel": "LOW"}},
+        }
+        data = _post(
+            p["url"].format(model=model),
+            {"Content-Type": "application/json", "x-goog-api-key": key},
+            body, provider,
+        )
+        try:
+            candidate = data["candidates"][0]
+        except (KeyError, IndexError, TypeError):
+            blocked = (data.get("promptFeedback") or {}).get("blockReason")
+            raise ProviderError(0, f"رد غير متوقع من {provider} ({blocked or str(data)[:200]})", provider) from None
+        text = "".join(
+            part.get("text", "")
+            for part in (candidate.get("content") or {}).get("parts", [])
+            if isinstance(part, dict) and not part.get("thought")
+        )
+        if not text.strip():
+            raise ProviderError(0, f"رد فاضي من {provider} (finishReason: {candidate.get('finishReason')})", provider)
+        return text.strip()
+
+    # الشركات اللي بتتكلم بنفس لغة OpenAI (Groq و OpenRouter)
+    body = {
+        "model": model,
+        "max_completion_tokens": 2700,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user_text},
+        ],
+    }
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + key}
+    if provider == "openrouter":
+        body["max_tokens"] = body.pop("max_completion_tokens")
+        headers["X-Title"] = "Enactus Shorouk AI Team"
+    data = _post(p["url"], headers, body, provider)
+    try:
+        text = data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise ProviderError(0, f"رد غير متوقع من {provider}: {str(data)[:200]}", provider) from None
+    if isinstance(text, list):  # بعض الموديلز بترجع النص أجزاء
+        text = "".join(x.get("text", "") for x in text if isinstance(x, dict))
+    return (text or "").strip()
+
+
+class Team:
+    """الغلاف اللي main.py بيكلمه. بيحدد كل agent هيكلم مين، وبيعدّ النداءات."""
+
+    def __init__(self, demo=False, context=""):
+        self.demo = demo
+        self.context = (context or "").strip()
+        self.keys = load_keys()
+        self.calls = 0
+        self.per_provider = {}
+        self.boss_calls = 0
+        self.notes = []
+        self.routes = {}
+
+        for who in ["boss"] + list(TEAM):
+            cfg = BOSS if who == "boss" else TEAM[who]
+            provider, model = cfg["provider"], cfg["model"]
+            key = self.keys.get(provider, "")
+
+            # مفيش مفتاح الشركة؟ نروح على Gemini لو موجود.
+            if not key and provider != FALLBACK["provider"] and self.keys.get(FALLBACK["provider"]):
+                self.notes.append(
+                    f"{who}: مفيش مفتاح {provider} — هيشتغل على "
+                    f"{FALLBACK['provider']} · {FALLBACK['model']}"
+                )
+                provider, model = FALLBACK["provider"], FALLBACK["model"]
+                key = self.keys[FALLBACK["provider"]]
+
+            self.routes[who] = {"provider": provider, "model": model, "key": key}
+
+        self.missing = [who for who, r in self.routes.items() if not r["key"]]
+
+    def has_key(self):
+        return any(self.keys.values())
+
+    def describe(self, who):
+        r = self.routes[who]
+        return f"{r['provider']} · {r['model']}"
+
+    def table(self):
+        rows = [f"{who:<11} {self.describe(who)}" for who in self.routes]
+        return "\n".join(rows)
+
+    def system_for(self, system):
+        """بيحط معلومات الفريق (فولدر context) في system prompt كل agent."""
+        if not self.context:
+            return system
+        return (
+            system
+            + "\n\n--- معلومات فريق Enactus الشروق (من فولدر context) ---\n"
+            + self.context
+        )
+
+    def ask(self, who, system, user_text):
+        """بيرجع نص الرد من الموديل المسؤول عن الـ who ده."""
+        if self.demo:
+            if who == "boss":
+                self.boss_calls += 1
+                return DEMO_PLAN if self.boss_calls == 1 else DEMO_ANSWER
+            return DEMO_WORKER.get(who, "")
+
+        r = self.routes[who]
+        if not r["key"]:
+            raise ProviderError(0, f"مفيش مفتاح لـ {r['provider']}", r["provider"])
+
+        text = call(r["provider"], r["model"], self.system_for(system), user_text, r["key"])
+        self.calls += 1
+        self.per_provider[r["provider"]] = self.per_provider.get(r["provider"], 0) + 1
+        return text
+
+
+# ================= وضع --demo (ردود ثابتة: مفيش نت، مفيش مفاتيح) =================
+
+DEMO_PLAN = """{"steps": [
+  {"id": 1, "agent": "branding", "task": "اقترح فكرة بوست عن اليوم الأول للفريق في Season 2027، مع caption وdesign brief.", "depends_on": []},
+  {"id": 2, "agent": "page", "task": "خد الفكرة دي وحطها في خطة نشر الأسبوع: اليوم، الفورمات، ومين المسؤول.", "depends_on": [1]}
+]}"""
+
+DEMO_WORKER = {
+    "branding": (
+        "الفكرة: \"أول يوم\" — صورة للفريق كله بتيشيرت أحمر وذهبي، والكلام مكتوب بخط كبير.\n"
+        "الـ caption: بدأنا. Season 2027.\n"
+        "الـ design brief: خلفية غامقة، الأحمر والذهبي في العنوان، اللوجو تحت يمين."
+    ),
+    "hr": "التقييم: 78/100 — ترشيح لمقابلة تانية (ده مثال من غير مفتاح).",
+    "content": "بدأنا. Season 2027 — أول يوم لينا كفريق، والأحمر والذهبي على التيشيرت.",
+    "page": "الثلاثاء: بوست (أول يوم) — المسؤول: البراندينج. الحالة: جاهز للنشر باليد.",
+}
+
+DEMO_ANSWER = (
+    "دي فكرة بوست \"أول يوم\" جاهزة:\n\n"
+    "الفكرة: صورة الفريق بالتيشيرت الأحمر والذهبي، والكلام مكتوب بخط كبير.\n\n"
+    "الـ caption:\nبدأنا. Season 2027.\n\n"
+    "خطة النشر: الثلاثاء، بوست، المسؤول البراندينج.\n\n"
+    "النشر نفسه باليد — البرنامج بيجهّز بس."
+)
