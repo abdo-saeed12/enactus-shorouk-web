@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import re
+import time
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 import ai
@@ -19,14 +20,20 @@ from scout_search import configured_provider
 SESSION_SEARCH_BUDGET = max(1, min(int(os.environ.get('SESSION_SEARCH_BUDGET', '8') or 8), 10))
 MAX_SOURCES = 15
 MIN_SOURCES = 10
-MAX_FINDINGS = 26
+MAX_FINDINGS = 42
 CONTENT_CHARS = 1100
 
 BLOCKED_HOSTS = ('example.org', 'example.com', 'example.net', 'localhost', 'test', 'invalid', 'onion')
 BLOCKED_SUFFIX = ('.example', '.test', '.invalid', '.localhost', '.local', '.internal')
 
+AUDIENCE = ('university students in Egypt, an Enactus student team, beginners with money, '
+            'amounts in Egyptian pounds (EGP)')
+
 QUERY_RULES = (
-    'You plan searches for a student team that must produce a fact-dense briefing. '
+    'You plan searches for a student team that must produce a fact-dense briefing for ' + AUDIENCE + '. '
+    'The team works in Egypt, so at least three queries must be in Arabic and aimed at Egyptian or '
+    'regional sources (Egypt, MENA, Egyptian pounds). The rest may be English but should still suit a '
+    'student budget rather than a Western retirement plan. '
     'Return ONLY JSON: {"queries": ["...", ...]}. 6 to 10 queries. Mix Arabic and English. '
     'Each query is 3 to 9 words, specific enough to surface numbers, named frameworks, real '
     'cases, or common mistakes. Include at least two queries aimed at statistics or official '
@@ -55,7 +62,12 @@ DECK_RULES_A = DECK_HEAD + (
     '"kpis":[{"label":"short label","value":"a figure from the findings","note":"one short line","refs":[1]}],'
     '"numbers":[{"value":"figure with unit","label":"what it measures","refs":[2]}],'
     '"sections":[{"heading":"section title","points":[{"text":"complete sentence with a fact","refs":[1,4]}]}]}. '
-    'Rules: 5 sections with 4 or 5 points each, 3 kpis, 4 to 6 numbers. No headings like "Introduction". '
+    'Rules: 5 or 6 sections with 4 to 5 points each, 3 kpis, 4 to 6 numbers. No headings like "Introduction". '
+)
+
+DECK_RULES_C = DECK_HEAD + (
+    'Shape: {"limits":[{"text":"what these sources cannot tell us, and which figures came from a '
+    'different country and are shown for comparison only"}]}. 2 or 3 short lines, concrete, no hedging. '
 )
 
 DECK_RULES_B = DECK_HEAD + (
@@ -66,7 +78,10 @@ DECK_RULES_B = DECK_HEAD + (
     '"checklist":[{"text":"a check the team can tick off","refs":[8]}],'
     '"questions":[{"text":"a question worth discussing"}]}. '
     'Rules: 3 or 4 framework steps, 3 example lines, 3 or 4 mistakes, 4 or 5 steps, 4 or 5 checklist items, '
-    '3 questions. Keep established English terms (SDG, Enactus, KPI, break-even) as they are.'
+    '3 questions. Keep established English terms (SDG, Enactus, KPI, break-even) as they are. '
+    'Never reuse a finding across two slides: each finding number may appear once in the whole deck. '
+    'Prefer findings whose source is Egyptian or regional; a finding from another country belongs in '
+    'the comparison, not in a headline figure.'
 )
 
 
@@ -183,6 +198,21 @@ def run_search(provider, queries, lang, emit):
     return rows, len(plan)
 
 
+LOCAL_HOSTS = ('.eg', 'egypt', 'ahram', 'youm7', 'masrawy', 'enterprise.news', 'zawya',
+               'dailynewsegypt', 'cbe.org.eg', 'capmas', 'worldbank.org', 'imf.org', 'undp.org',
+               'unicef.org', 'un.org', 'who.int', 'ilo.org', 'arab')
+
+
+def region_of(source):
+    host = (source.get('host') or '').lower()
+    text = (source.get('title') or '') + ' ' + (source.get('content') or '')[:400]
+    if any(mark in host for mark in LOCAL_HOSTS):
+        return 'regional'
+    if re.search('[\u0600-\u06ff]', text):
+        return 'regional'
+    return 'foreign'
+
+
 def pick_sources(rows, lang):
     """Deduplicate, keep real pages only, and rank by how much usable text they carry."""
     seen_urls, seen_titles, picked = set(), set(), []
@@ -206,8 +236,11 @@ def pick_sources(rows, lang):
         score = row.get('score') if isinstance(row.get('score'), (int, float)) else 0
         picked.append({'title': title, 'url': url, 'host': urlsplit(url).hostname,
                        'content': content, 'score': float(score),
-                       'numbers': len(numbers_in(content))})
-    picked.sort(key=lambda item: (item['score'] + min(item['numbers'], 12) * 0.02), reverse=True)
+                       'numbers': len(numbers_in(content)),
+                       'region': region_of({'host': urlsplit(url).hostname, 'title': title,
+                                            'content': content})})
+    picked.sort(key=lambda item: (item['region'] == 'regional',
+                                 item['score'] + min(item['numbers'], 12) * 0.02), reverse=True)
     return picked[:MAX_SOURCES]
 
 
@@ -222,7 +255,7 @@ def extract_findings(team, sources, lang, emit):
         except Exception:
             return []
         out = []
-        for fact in (doc.get('facts') or [])[:4]:
+        for fact in (doc.get('facts') or [])[:6]:
             if not isinstance(fact, dict):
                 continue
             text = clean_text(fact.get('text'), 430)
@@ -233,8 +266,12 @@ def extract_findings(team, sources, lang, emit):
         return out
 
     findings, done = [], 0
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        for index, facts in enumerate(pool.map(one, sources)):
+    def spaced(source):
+        time.sleep(0.9)
+        return one(source)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for index, facts in enumerate(pool.map(spaced, sources)):
             done += 1
             source = sources[index]
             for fact in facts:
@@ -258,98 +295,136 @@ def extract_findings(team, sources, lang, emit):
 # ---------------------------------------------------------------- writing
 def finding_block(findings, sources):
     lines = []
+    regions = {source['number']: source.get('region', 'foreign') for source in sources}
     for fact in findings:
         host = fact.get('host') or ''
-        lines.append(f"[{fact['id']}] ({fact['kind']}) {fact['text']} — {host}")
-    listing = [f"S{source['number']}: {source['title']} — {source['url']}" for source in sources]
+        where = regions.get(fact['refs'][0], 'foreign') if fact.get('refs') else 'foreign'
+        lines.append(f"[{fact['id']}] ({fact['kind']}, {where}) {fact['text']} — {host}")
+    listing = [f"S{source['number']} ({source.get('region', 'foreign')}): {source['title']} — {source['url']}"
+               for source in sources]
     return 'FINDINGS:\n' + '\n'.join(lines) + '\n\nSOURCES:\n' + '\n'.join(listing)
 
 
 def sanitise_deck(doc, findings, sources):
-    """Keep only well-formed, sourced items, and drop any figure the sources never said."""
+    """Keep well-formed items, map citations to real source numbers, and never repeat a finding."""
     valid_ids = {fact['id'] for fact in findings}
+    source_of = {}
+    for fact in findings:
+        source_of[fact['id']] = fact.get('refs') or []
     corpus = ' '.join([fact['text'] for fact in findings] + [source['content'] for source in sources])
+    used = {}
+    figures = set()
 
-    def refs_of(item):
-        raw = item.get('refs') if isinstance(item, dict) else None
-        out = []
-        for value in raw if isinstance(raw, list) else []:
-            try:
-                number = int(value)
-            except (TypeError, ValueError):
-                continue
-            if number in valid_ids and number not in out:
-                out.append(number)
-        return out[:4]
+    def fresh(ids):
+        return any(used.get(finding_id, 0) < 3 for finding_id in ids) if ids else True
 
-    def points(items, key='text', limit=8, need_refs=True):
+    def take(ids):
+        for finding_id in ids:
+            used[finding_id] = used.get(finding_id, 0) + 1
+
+    def numbers_for(ids):
         out = []
+        for finding_id in ids:
+            for number in source_of.get(finding_id, []):
+                if number not in out:
+                    out.append(number)
+        return sorted(out)[:4]
+
+    def item_points(items, limit=8, need_refs=True):
+        """Returns (points, finding_ids) after the duplicate and figure checks."""
+        out, ids_used = [], []
         for item in items if isinstance(items, list) else []:
             if isinstance(item, str):
                 item = {'text': item}
             if not isinstance(item, dict):
                 continue
-            text = clean_text(item.get(key), 460)
+            text = clean_text(item.get('text'), 460)
             if len(text) < 12 or re.search(r'https?://|www\.|\*\*|^[-•*]\s', text):
                 continue
-            refs = refs_of(item)
-            missing = [n for n in numbers_in(text) if n not in corpus]
-            if missing:
-                continue  # a figure the sources never stated is not allowed on a slide
-            if need_refs and not refs:
+            raw = item.get('refs') if isinstance(item.get('refs'), list) else []
+            ids = []
+            for value in raw:
+                try:
+                    number = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if number in valid_ids and number not in ids:
+                    ids.append(number)
+            if need_refs and not ids:
                 continue
-            out.append({'text': text, 'refs': refs})
+            if ids and not fresh(ids):
+                continue  # this finding already carried three slides
+            if [n for n in numbers_in(text) if n not in corpus]:
+                continue  # a figure the sources never stated is not allowed on a slide
+            take(ids)
+            figures.update(numbers_in(text))
+            ids_used.extend(ids)
+            out.append({'text': text, 'refs': numbers_for(ids), 'findings': ids})
             if len(out) >= limit:
                 break
-        return out
+        return out, ids_used
 
-    deck = {
-        'subject': clean_text(doc.get('subject'), 120),
-        'lede': clean_text(doc.get('lede'), 400),
-        'kpis': [],
-        'sections': [],
-        'numbers': [],
-        'framework': {'name': '', 'steps': []},
-        'example': {'title': '', 'lines': []},
-        'mistakes': points(doc.get('mistakes'), limit=5),
-        'steps': points(doc.get('steps'), limit=6),
-        'checklist': points(doc.get('checklist'), limit=6),
-        'questions': points(doc.get('questions'), limit=4, need_refs=False),
-    }
+    deck = {'subject': clean_text(doc.get('subject'), 120),
+            'lede': clean_text(doc.get('lede'), 400),
+            'kpis': [], 'sections': [], 'numbers': [],
+            'framework': {'name': '', 'steps': []},
+            'example': {'title': '', 'lines': []},
+            'mistakes': [], 'steps': [], 'checklist': [], 'questions': [], 'limits': []}
+
     for item in (doc.get('kpis') or [])[:3]:
         if not isinstance(item, dict):
             continue
         value = clean_text(item.get('value'), 24)
         label = clean_text(item.get('label'), 70)
-        if not value or not label:
+        if not value or not label or [n for n in numbers_in(value) if n not in corpus]:
             continue
-        if [n for n in numbers_in(value) if n not in corpus]:
+        ids = [int(v) for v in (item.get('refs') or []) if str(v).isdigit() and int(v) in valid_ids]
+        tokens = numbers_in(value + ' ' + label)
+        if tokens and tokens.issubset(figures):
+            continue  # the same figure already carried a slide
+        if ids and not fresh(ids):
             continue
+        take(ids)
+        figures.update(tokens)
         deck['kpis'].append({'value': value, 'label': label, 'note': clean_text(item.get('note'), 90),
-                             'refs': refs_of(item)})
-    for section in (doc.get('sections') or [])[:6]:
-        if not isinstance(section, dict):
-            continue
-        heading = clean_text(section.get('heading'), 90)
-        body = points(section.get('points'), limit=6)
-        if heading and body:
-            deck['sections'].append({'heading': heading, 'points': body})
+                             'refs': numbers_for(ids)})
+
     for item in (doc.get('numbers') or [])[:6]:
         if not isinstance(item, dict):
             continue
         value = clean_text(item.get('value'), 26)
         label = clean_text(item.get('label'), 90)
-        if not value or not label:
+        if not value or not label or [n for n in numbers_in(value) if n not in corpus]:
             continue
-        if [n for n in numbers_in(value) if n not in corpus]:
+        ids = [int(v) for v in (item.get('refs') or []) if str(v).isdigit() and int(v) in valid_ids]
+        tokens = numbers_in(value)
+        if tokens and tokens.issubset(figures):
             continue
-        deck['numbers'].append({'value': value, 'label': label, 'refs': refs_of(item)})
+        if ids and not fresh(ids):
+            continue
+        take(ids)
+        figures.update(tokens)
+        deck['numbers'].append({'value': value, 'label': label, 'refs': numbers_for(ids)})
+
+    for section in (doc.get('sections') or [])[:6]:
+        if not isinstance(section, dict):
+            continue
+        heading = clean_text(section.get('heading'), 90)
+        points, _ = item_points(section.get('points'), limit=6)
+        if heading and points:
+            deck['sections'].append({'heading': heading, 'points': points})
+
     framework = doc.get('framework') if isinstance(doc.get('framework'), dict) else {}
     deck['framework'] = {'name': clean_text(framework.get('name'), 90),
-                         'steps': points(framework.get('steps'), limit=5)}
+                         'steps': item_points(framework.get('steps'), limit=5)[0]}
     example = doc.get('example') if isinstance(doc.get('example'), dict) else {}
     deck['example'] = {'title': clean_text(example.get('title'), 110),
-                       'lines': points(example.get('lines'), limit=4)}
+                       'lines': item_points(example.get('lines'), limit=4)[0]}
+    deck['mistakes'] = item_points(doc.get('mistakes'), limit=5)[0]
+    deck['steps'] = item_points(doc.get('steps'), limit=6)[0]
+    deck['checklist'] = item_points(doc.get('checklist'), limit=6)[0]
+    deck['questions'] = item_points(doc.get('questions'), limit=4, need_refs=False)[0]
+    deck['limits'] = item_points(doc.get('limits'), limit=3, need_refs=False)[0]
     return deck
 
 
@@ -366,7 +441,7 @@ def write_deck(team, request, findings, sources, lang, emit):
                 if lang == 'ar' else 'English.')
     prompt = json.dumps({'operator_request': request}, ensure_ascii=False) + '\n\n' + finding_block(findings, sources)
     doc = {}
-    for rules, budget in ((DECK_RULES_A, 5200), (DECK_RULES_B, 4200)):
+    for rules, budget in ((DECK_RULES_A, 5200), (DECK_RULES_B, 3600), (DECK_RULES_C, 900)):
         for attempt in range(2):
             raw = team.ask_deep(rules + '\nWrite every word in ' + language
                                 + ('\nReturn the JSON object only.' if attempt else ''), prompt, budget)

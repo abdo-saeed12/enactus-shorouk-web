@@ -914,11 +914,11 @@ function documentFor(area, lang = 'en') {
       deck: result.deck || null,
     };
   });
-  const template = pdfTemplate(used);
   let deck = null;
   for (const turn of turns) {
     if (turn.deck && turn.deck[lang]) deck = turn.deck;
   }
+  const template = deck ? 'deck' : pdfTemplate(used);
   const deckText = deck ? deck[lang] : null;
   const subject = (deckText && deckText.subject)
     ? String(deckText.subject).trim()

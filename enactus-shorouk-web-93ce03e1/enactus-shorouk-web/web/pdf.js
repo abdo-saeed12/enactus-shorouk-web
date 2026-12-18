@@ -19,7 +19,7 @@
       signal: 'Signals', prior: 'Prior art', gap: 'Gaps', check: 'Field checks',
       cont: 'continued', keyNumbers: 'The key numbers', framework: 'The framework',
       example: 'A worked example', mistakes: 'Common mistakes', execution: 'How to run it',
-      checklist: 'Checklist', discuss: 'For discussion'},
+      checklist: 'Checklist', discuss: 'For discussion', limits: 'What the data cannot tell us'},
     ar: {contents: 'في الملف', sections: 'أقسام', sources: 'المصادر', steps: 'خطوات جاية',
       findings: 'النتائج', chart: 'النتائج حسب النوع', citations: 'الاستشهادات', section: 'قسم',
       templates: {brief: 'ملف جلسة', assessment: 'تقييم احتياج', campaign: 'ملف حملة', deck: 'ملف عرض'},
@@ -27,7 +27,7 @@
       signal: 'مؤشرات', prior: 'حلول سابقة', gap: 'مش مؤكد', check: 'خطوات تحقق',
       cont: 'تكملة', keyNumbers: 'الأرقام الأساسية', framework: 'إطار العمل',
       example: 'مثال محسوب', mistakes: 'أخطاء شائعة', execution: 'خطوات التنفيذ',
-      checklist: 'قائمة تحقق', discuss: 'للنقاش'},
+      checklist: 'قائمة تحقق', discuss: 'للنقاش', limits: 'حدود البيانات'},
   };
 
   let slides = [], ctx = null, docRef = null, t = T.en, pal = PALETTES.brief, rtl = false;
@@ -251,9 +251,20 @@
     const subject = docRef.subject || docRef.title;
     const stamp = new Date().toLocaleDateString(docRef.lang === 'en' ? 'en-GB' : 'ar-EG',
       {year: 'numeric', month: 'long', day: 'numeric'});
-    text(stamp, anchor(), H - 158, {size: 24, weight: 600, color: pal.accent});
+    const dateY = H - 158;
+    text(stamp, anchor(), dateY, {size: 24, weight: 600, color: pal.accent});
     text(docRef.subtitle, anchor(), H - 114, {size: 22, color: MUTED});
-    paragraph(docRef.lede, anchor(), H - 252, W * 0.52, {size: 26, color: MUTED, leading: 1.6});
+    const ledeWidth = W * 0.52;
+    let ledeSize = 26;
+    let ledeLines = wrap(docRef.lede, ledeSize, 400, ledeWidth);
+    while (ledeLines.length > 4 && ledeSize > 20) {
+      ledeSize -= 2;
+      ledeLines = wrap(docRef.lede, ledeSize, 400, ledeWidth);
+    }
+    const ledeHeight = ledeLines.length * ledeSize * 1.6;
+    const ledeTop = dateY - 56 - ledeHeight;
+    paragraph(docRef.lede, anchor(), ledeTop + ledeSize, ledeWidth,
+      {size: ledeSize, color: MUTED, leading: 1.6});
     let y = 214;
     y = kicker(t.templates[docRef.template] || t.templates.brief, y);
     y += 40;
@@ -537,12 +548,14 @@
       const row = i % perColumn;
       const order = rtl ? 1 - column : column;
       const x = M + order * (columnWidth + 70);
+      const anchorX = rtl ? x + columnWidth : x;
       const y = top + row * rowH + Math.max(0, (avail - rowH * perColumn) / 2);
-      text(`[${source.number}]`, x, y + 22, {size: 22, weight: 700, color: pal.gold});
+      text(`[${source.number}]`, anchorX, y + 22, {size: 22, weight: 700, color: pal.gold});
       const titleLines = wrap(source.title || source.url || '', 22, 600, columnWidth).slice(0, 2);
-      titleLines.forEach((line, li) => text(line, x, y + 58 + li * 30, {size: 22, weight: 600, color: INK}));
-      text(fitText(source.url || '', columnWidth, 16, 400), x, y + 58 + titleLines.length * 30 + 8,
-        {size: 16, color: MUTED});
+      titleLines.forEach((line, li) => text(line, anchorX, y + 58 + li * 30,
+        {size: 22, weight: 600, color: INK}));
+      text(fitText(source.url || '', columnWidth, 16, 400), anchorX,
+        y + 58 + titleLines.length * 30 + 8, {size: 16, color: MUTED});
     });
   }
 
@@ -575,6 +588,38 @@
       ctx.font = font(size, 700);
     }
     return size;
+  }
+
+  function chipsWidthOf(refs, size) {
+    let total = 0;
+    ctx.font = font(size, 600);
+    refs.slice(0, 4).forEach(number => {
+      total += ctx.measureText(`[${number}]`).width + 24 + 8;
+    });
+    return total;
+  }
+
+  /* the source chips ride the end of the sentence instead of sitting on their own line */
+  function paragraphWithChips(value, x, y, maxWidth, opts, refs) {
+    const size = opts.size || 26;
+    const leading = opts.leading || 1.45;
+    const align = opts.align || (rtl ? 'right' : 'left');
+    const lines = wrap(value, size, opts.weight, maxWidth);
+    lines.forEach((line, i) => text(line, x, y + i * size * leading, {...opts, align}));
+    const height = lines.length * size * leading;
+    if (!refs || !refs.length) return height;
+    const last = lines[lines.length - 1] || '';
+    ctx.font = font(size, opts.weight);
+    const lastWidth = ctx.measureText(last).width;
+    const chips = chipsWidthOf(refs, 17);
+    const baseline = y + (lines.length - 1) * size * leading;
+    if (lastWidth + chips + 14 <= maxWidth) {
+      const startX = align === 'right' ? x - lastWidth - 12 : x + lastWidth + 12;
+      drawChips(refs, startX, baseline - 6, align === 'right', 17);
+      return height;
+    }
+    drawChips(refs, x, baseline + size * 1.05, align === 'right', 17);
+    return height + size * 0.95;
   }
 
   function numbersSlide(label, rows) {
@@ -634,8 +679,8 @@
       text(String(i + 1), x0, centre + 11, {size: 28, weight: 700, color: '#FFFFFF', align: 'center'});
       const align = rtl ? 'right' : 'left';
       const bodyY = centre - blockHeight / 2 + size * 0.9;
-      paragraph(step.text, textX, bodyY, textWidth, {size, weight: 500, color: INK, leading: 1.45, align});
-      if (step.refs && step.refs.length) drawChips(step.refs, textX, bodyY + height + 22, rtl, 17);
+      paragraphWithChips(step.text, textX, bodyY, textWidth,
+        {size, weight: 500, color: INK, leading: 1.45, align}, step.refs);
       y += rowH;
     });
   }
@@ -659,14 +704,9 @@
     let cursor = y + Math.max(34, (boxHeight - total) / 2);
     lines.forEach((line, i) => {
       const size = sizes[Math.min(i, sizes.length - 1)];
-      const height = paragraph(line.text, textX, cursor + size, width,
-        {size, color: INK, leading: 1.4, align: rtl ? 'right' : 'left'});
-      cursor += size + height;
-      if (line.refs && line.refs.length) {
-        drawChips(line.refs, textX, cursor + 24, rtl, 17);
-        cursor += 34;
-      }
-      cursor += 26;
+      const height = paragraphWithChips(line.text, textX, cursor + size, width,
+        {size, color: INK, leading: 1.4, align: rtl ? 'right' : 'left'}, line.refs);
+      cursor += size + height + 30;
     });
   }
 
@@ -714,14 +754,9 @@
         ctx.lineTo(x0 - 8, cursor + 34);
         ctx.stroke();
       }
-      paragraph(item.text, textX, cursor + size * 0.92, width,
-        {size, weight: 500, color: INK, leading: 1.42, align: rtl ? 'right' : 'left'});
-      cursor += size + height;
-      if (item.refs && item.refs.length) {
-        drawChips(item.refs, textX, cursor + 24, rtl, 17);
-        cursor += 34;
-      }
-      cursor += 30;
+      const drawn = paragraphWithChips(item.text, textX, cursor + size * 0.92, width,
+        {size, weight: 500, color: INK, leading: 1.42, align: rtl ? 'right' : 'left'}, item.refs);
+      cursor += size + Math.max(height, drawn) + 30;
     });
   }
 
@@ -810,10 +845,9 @@
         ctx.arc(bulletX, column + 12, 7, 0, Math.PI * 2);
         ctx.fill();
         const textX = rtl ? W - M - 30 : M + 30;
-        const height = paragraph(point.text, textX, column + size * 0.9, bodyWidth,
-          {size, weight: 500, color: INK, leading, align: rtl ? 'right' : 'left'});
-        if (point.refs && point.refs.length) drawChips(point.refs, textX, column + size * 0.9 + height + 12, rtl, 17);
-        column += height + 24 + chipSpace(point);
+        const height = paragraphWithChips(point.text, textX, column + size * 0.9, bodyWidth,
+          {size, weight: 500, color: INK, leading, align: rtl ? 'right' : 'left'}, point.refs);
+        column += height + 26;
       });
     });
     return groups.length;
@@ -825,7 +859,7 @@
     docRef.lede = deck.lede || docRef.lede;
     coverSlide();
     const icons = ['doc', 'chart', 'steps'];
-    if (deck.kpis && deck.kpis.length) {
+    if (deck.kpis && deck.kpis.length >= 2) {
       kpiSlide(deck.kpis.map((item, i) => ({label: item.label, value: item.value, note: item.note,
         icon: icons[i % icons.length]})), t.atAGlance, doc);
     }
@@ -833,7 +867,7 @@
     if (deck.framework && deck.framework.steps && deck.framework.steps.length >= 3) {
       numberedSteps(t.framework, deck.framework.name, deck.framework.steps);
     }
-    if (deck.example && deck.example.lines && deck.example.lines.length) {
+    if (deck.example && deck.example.lines && deck.example.lines.length >= 2) {
       exampleSlide(t.example, deck.example);
     }
     (deck.sections || []).forEach((section, i) => {
@@ -842,9 +876,10 @@
       if (made) entries.push({title: section.heading, page: before + 2});
     });
     if (deck.mistakes && deck.mistakes.length) markedList(t.mistakes, null, deck.mistakes, 'cross');
-    if (deck.steps && deck.steps.length) numberedSteps(t.execution, null, deck.steps);
+    if (deck.steps && deck.steps.length >= 2) numberedSteps(t.execution, null, deck.steps);
     if (deck.checklist && deck.checklist.length) markedList(t.checklist, null, deck.checklist, 'check');
     if (deck.questions && deck.questions.length) questionsSlide(t.discuss, deck.questions);
+    if (deck.limits && deck.limits.length) markedList(t.limits, null, deck.limits, 'cross');
     return entries;
   }
 
