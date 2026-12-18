@@ -273,6 +273,20 @@ def region_of(source):
     return 'foreign'
 
 
+ARABIC_TLDS = ('.sa', '.ae', '.eg', '.jo', '.ma', '.kw', '.qa', '.bh', '.om', '.dz', '.tn',
+               '.lb', '.iq', '.sd', '.ye', '.ps', '.ly')
+
+
+def looks_like_url(text):
+    """A search result sometimes carries its own link as the title."""
+    value = str(text or '').strip()
+    if re.match(r'^(https?://|www\.)', value, re.I):
+        return True
+    if re.search(r'\.(pdf|php|html?|aspx?|jsp)(\?|$)', value, re.I):
+        return True
+    return value.count('/') >= 2
+
+
 def pick_sources(rows, lang):
     """Deduplicate, keep real pages only, and rank by how much usable text they carry."""
     seen_urls, seen_titles, picked = set(), set(), []
@@ -284,7 +298,12 @@ def pick_sources(rows, lang):
             continue
         title = clean_text(row.get('title'), 190)
         content = clean_text(row.get('content'), CONTENT_CHARS)
-        if not title or len(content) < 120 or re.match(r'^https?://', title):
+        if not title or len(content) < 120 or looks_like_url(title):
+            continue
+        # An English deck cites English sources: a regional domain serves Arabic content
+        # even when its title happens to be in English.
+        host = (urlsplit(url).hostname or '').lower()
+        if lang == 'en' and host.endswith(ARABIC_TLDS):
             continue
         key_url = url.rstrip('/').lower()
         key_title = re.sub(r'[^a-z\u0621-\u064a0-9 ]', '', title.lower())[:70]
