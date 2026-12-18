@@ -281,7 +281,8 @@ def run(data, emit):
                             'links': [], 'use_ai': has_key()}, emit)
         result.setdefault('kind', 'scout')
     elif tool == 'session':
-        result = session_deck.build({'language': lang, 'text': text}, emit)
+        result = session_deck.build({'language': lang, 'text': text,
+                                     'want_images': data.get('want_images') is True}, emit)
     elif tool == 'feedback':
         result = pipeline.feedback({'text': text, 'use_ai': has_key(), 'language': lang}, emit)
         result['kind'] = 'feedback'
