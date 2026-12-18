@@ -39,6 +39,11 @@
   let summaryKeys = new Set(), summarySlide = 0;
 
   /* ---------- primitives ---------- */
+  /* A content slide with fewer than three items reads as an empty slide. */
+  function noteThin(kind, count, page) {
+    if (count < 3) layoutIssues.push({page, kind, items: count});
+  }
+
   function auditBoxes(list, page) {
     for (let i = 0; i < list.length; i += 1) {
       for (let j = i + 1; j < list.length; j += 1) {
@@ -574,6 +579,18 @@
     return true;
   }
 
+  /* Encoded search links are unreadable on a slide: show the domain and a short path. */
+  function readableUrl(value) {
+    let url = String(value || '');
+    try { url = decodeURIComponent(url); } catch { /* keep the raw link */ }
+    url = url.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '');
+    const parts = url.split('/').filter(Boolean);
+    const host = parts.shift() || url;
+    const tail = parts.filter(part => part.length < 40).slice(0, 1).join('/');
+    const short = tail ? host + '/' + tail : host;
+    return short.length > 52 ? short.slice(0, 51) + '…' : short;
+  }
+
   function sourcesSlide(list) {
     newSlide();
     const top = slideHead(t.sources);
@@ -595,7 +612,7 @@
       const titleLines = wrap(source.title || source.url || '', 22, 600, columnWidth).slice(0, 2);
       titleLines.forEach((line, li) => text(line, anchorX, y + 58 + li * 30,
         {size: 22, weight: 600, color: INK}));
-      text(fitText(source.url || '', columnWidth, 16, 400), anchorX,
+      text(fitText(readableUrl(source.url || ''), columnWidth, 16, 400), anchorX,
         y + 58 + titleLines.length * 30 + 8, {size: 16, color: MUTED});
     });
   }
@@ -1203,7 +1220,10 @@
     }
     for (const [i, strategy] of (deck.strategies || []).entries()) {
       const before = slides.length;
-      if (strategySlides(strategy, i)) note(strategy.name, before);
+      if (strategySlides(strategy, i)) {
+        note(strategy.name, before);
+        noteThin('strategy', (strategy.steps || []).length, before + 1);
+      }
       await shot('strategies', i, before);
     }
     if (deck.compare && deck.compare.rows && deck.compare.rows.length >= 2) {
@@ -1221,16 +1241,19 @@
     if (deck.checklist && deck.checklist.length) {
       const before = slides.length;
       markedList(t.checklist, null, deck.checklist, 'check');
+      noteThin('checklist', deck.checklist.length, before + 1);
       await shot('checklist', null, before);
     }
     if (deck.questions && deck.questions.length) {
       const before = slides.length;
       questionsSlide(t.discuss, deck.questions);
+      noteThin('questions', deck.questions.length, before + 1);
       await shot('questions', null, before);
     }
     if (deck.limits && deck.limits.length) {
       const before = slides.length;
       markedList(t.limits, null, deck.limits, 'cross');
+      noteThin('limits', deck.limits.length, before + 1);
       await shot('limits', null, before);
     }
     return entries;
@@ -1407,6 +1430,14 @@
     if (sessionDeck) {
       const entries = await renderSessionDeck(sessionDeck, doc);
       const list = numberSources(doc.turns);
+      const local = sessionDeck.sources || [];
+      if (local.length) {
+        const titles = new Map(local.map(item => [item.n, item.title]));
+        for (const entry of list) {
+          const title = titles.get(entry.number);
+          if (title) entry.title = title;
+        }
+      }
       if (list.length) sourcesSlide(list);
       agendaSlide([]);
       slides.splice(1, 0, slides.pop());

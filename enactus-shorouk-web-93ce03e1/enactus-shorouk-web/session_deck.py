@@ -89,7 +89,8 @@ DECK_RULES_C = DECK_HEAD + (
     'Shape: {"checklist":[{"text":"a check the team can tick off","refs":[1]}],'
     '"questions":[{"text":"a question worth discussing"}],'
     '"limits":[{"text":"what these sources cannot tell us"}]}. '
-    'Rules: 4 or 5 checklist items, 3 or 4 questions, 3 or 4 limits.'
+    'Rules: 4 or 5 checklist items, 3 or 4 questions, 3 or 4 limits. Never fewer than three '
+    'items in any of the three: a slide with one or two lines reads as an empty slide.'
 )
 
 
@@ -557,6 +558,11 @@ def sanitise_deck(doc, findings, sources, lang='en', report=None):
     deck['limits'] = [{'text': text} for text in
                       (clean_text(item.get('text') if isinstance(item, dict) else item, 220)
                        for item in (doc.get('limits') or [])[:4]) if clean_ok(text)]
+    # A slide with one or two lines reads as an empty slide, so a section that cannot
+    # reach three items is dropped instead of shown thin.
+    for key in ('checklist', 'questions', 'limits'):
+        if len(deck[key]) < 3:
+            deck[key] = []
     return deck
 
 
@@ -607,7 +613,46 @@ def write_deck(team, request, findings, sources, lang, emit):
             deck, dropped = second, again
     if dropped:
         raise ValueError('the Arabic deck kept coming back in English (' + str(len(dropped)) + ' blocks)')
+    deck['sources'] = localise_sources(team, sources, lang)
     return deck
+
+
+def localise_sources(team, sources, lang):
+    """Source titles in the deck's own language; the link stays exactly as the search returned it."""
+    items = [{'n': source['number'], 'title': clean_text(source.get('title'), 120)}
+             for source in sources[:12] if source.get('number')]
+    if not items:
+        return []
+    target = 'Egyptian Arabic (Arabic script)' if lang == 'ar' else 'English'
+    system = ('You rewrite source titles for a slide. Reply with JSON only, in the same order: '
+              '{"titles":[{"n":1,"title":"..."}]}. Keep the meaning and keep names of people, '
+              'organisations and products; drop site noise; twelve words at most; no quotes, no URLs.')
+    data = None
+    for attempt in range(2):
+        try:
+            raw = team.ask_fast(system + ' Write every title in ' + target + '.',
+                                json.dumps({'titles': items}, ensure_ascii=False), 1200)
+            data = json_block(raw)
+            if isinstance(data, dict) and data.get('titles'):
+                break
+        except Exception:
+            data = None
+    if not isinstance(data, dict):
+        return []
+    rows = data.get('titles') if isinstance(data, dict) else None
+    out = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            number = int(row.get('n'))
+        except (TypeError, ValueError):
+            continue
+        title = clean_text(row.get('title'), 120)
+        if not title or wrong_language(title, lang):
+            continue
+        out.append({'n': number, 'title': title})
+    return out
 
 
 def photo_terms(deck):
