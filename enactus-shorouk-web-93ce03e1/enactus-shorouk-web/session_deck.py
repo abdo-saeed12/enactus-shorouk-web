@@ -17,7 +17,7 @@ import ai
 from localization import loc
 from scout_search import configured_provider
 
-SESSION_SEARCH_BUDGET = max(1, min(int(os.environ.get('SESSION_SEARCH_BUDGET', '8') or 8), 10))
+SESSION_SEARCH_BUDGET = max(1, min(int(os.environ.get('SESSION_SEARCH_BUDGET', '10') or 10), 12))
 MAX_SOURCES = 15
 MIN_SOURCES = 10
 MAX_FINDINGS = 42
@@ -81,7 +81,8 @@ DECK_RULES_B = DECK_HEAD + (
     '3 questions. Keep established English terms (SDG, Enactus, KPI, break-even) as they are. '
     'Never reuse a finding across two slides: each finding number may appear once in the whole deck. '
     'Prefer findings whose source is Egyptian or regional; a finding from another country belongs in '
-    'the comparison, not in a headline figure.'
+    'the comparison, not in a headline figure. Use at most one point per source in a section, never more '
+    'than two, and make every point a different idea rather than the same idea rephrased.'
 )
 
 
@@ -147,6 +148,45 @@ def valid_url(url):
 
 def numbers_in(text):
     return set(re.findall(r'\d+(?:[.,]\d+)*', str(text or '')))
+
+
+NEWS_MARKERS = (
+    r'\bon \d{4}-\d{2}-\d{2}', r'\b\d{1,2}\s+(?:january|february|march|april|may|june|july|august|'
+    r'september|october|november|december)\b', r'\blaunch', r'\bannounc', r'\bhost(?:ed|s)?\b',
+    r'\bworkshop', r'\bconference', r'\bsummit', r'\bcompetition', r'\bceremon', r'\bminister',
+    r'\bministry', r'\bopened\b', r'\bunveil', r'\bappoint', r'\bdelegation',
+    r'وزار', r'أعلن', r'اعلن', r'افتتح', r'ندوة', r'مؤتمر', r'مسابق', r'ورشة', r'حفل', r'وفد', r'تكريم',
+)
+ACTION_MARKERS = (
+    r'\bset aside', r'\bsave\b', r'\bsaving', r'\btrack', r'\brecord', r'\bkeep\b', r'\bcut\b',
+    r'\breduce', r'\blimit', r'\bbudget for', r'\bpay off', r'\bcompare', r'\bstep', r'\bcalculate',
+    r'\bdivide', r'\buse\b', r'\bavoid', r'\bcheck\b', r'\bmonitor',
+    r'خصص', r'احسب', r'سجل', r'وفر', r'قلل', r'تجنب', r'قارن', r'راقب', r'خطوة', r'قسّم', r'قسم',
+)
+STOPWORDS = set('the and for with from that this have has are was were you your our their will can '
+                'about into than then them they more most some such only also just very much many '
+                'في من على عن مع الى إلى أن ان كان كانت هذا هذه ذلك التي الذي كل بعد قبل بين عند'.split())
+
+
+def classify(text):
+    """News and events are dropped: they never change a student's own budget."""
+    lowered = str(text or '').lower()
+    if any(re.search(pattern, lowered) for pattern in NEWS_MARKERS):
+        return 'news'
+    if numbers_in(text) or any(re.search(pattern, lowered) for pattern in ACTION_MARKERS):
+        return 'actionable'
+    return 'context'
+
+
+def keywords(text):
+    return {word for word in re.findall(r'[a-z\u0621-\u064a]{3,}', str(text or '').lower())
+            if word not in STOPWORDS}
+
+
+def too_similar(a, b, limit=0.45):
+    if not a or not b:
+        return False
+    return len(a & b) / max(len(a | b), 1) > limit
 
 
 # ---------------------------------------------------------------- queries
@@ -277,16 +317,46 @@ def extract_findings(team, sources, lang, emit):
             for fact in facts:
                 findings.append({'kind': fact['kind'], 'text': fact['text'],
                                  'refs': [source['number']], 'host': source['host']})
+    empty = [source for source in sources
+             if not any(source['number'] in fact['refs'] for fact in findings)]
+    if empty:
+        def again(source):
+            prompt = json.dumps({'source_title': source['title'], 'source_url': source['url'],
+                                 'source_text': source['content'][:1400]}, ensure_ascii=False)
+            try:
+                raw = team.ask_fast(EXTRACT_RULES + ' This text may be short: one usable sentence is '
+                                    'enough, and a concrete definition counts.', prompt)
+                doc = json_block(raw) or {}
+            except Exception:
+                return source, []
+            out = []
+            for fact in (doc.get('facts') or [])[:4]:
+                if isinstance(fact, dict):
+                    text = clean_text(fact.get('text'), 430)
+                    if len(text) >= 25 and not re.search(r'https?://|www\.', text):
+                        kind = fact.get('type') if fact.get('type') in ('number', 'framework', 'example', 'warning') else 'number'
+                        out.append({'kind': kind, 'text': text})
+            return source, out
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for source, facts in pool.map(again, empty[:8]):
+                for fact in facts:
+                    findings.append({'kind': fact['kind'], 'text': fact['text'],
+                                     'refs': [source['number']], 'host': source['host']})
     emit('progress', loc(lang, f'استخرجنا {len(findings)} حقيقة من {done} مصدر.',
                          f'Pulled {len(findings)} facts out of {done} sources.'))
-    # Drop repeats that say the same thing, then number the survivors for the writer.
-    unique, seen = [], set()
+    # News never belongs in a briefing for a student budget; near-duplicates are one idea twice.
+    kept = []
     for fact in findings:
-        key = re.sub(r'[^a-z\u0621-\u064a0-9]', '', fact['text'].lower())[:90]
-        if not key or key in seen:
+        fact['use'] = classify(fact['text'])
+        if fact['use'] == 'news':
             continue
-        seen.add(key)
-        unique.append(fact)
+        fact['keys'] = keywords(fact['text'])
+        if any(too_similar(fact['keys'], other['keys']) for other in kept):
+            continue
+        kept.append(fact)
+    kept.sort(key=lambda fact: (fact['use'] != 'actionable', len(numbers_in(fact['text'])) == 0))
+    findings = kept
     for index, fact in enumerate(unique[:MAX_FINDINGS], 1):
         fact['id'] = index
     return unique[:MAX_FINDINGS]
@@ -314,6 +384,7 @@ def sanitise_deck(doc, findings, sources):
     corpus = ' '.join([fact['text'] for fact in findings] + [source['content'] for source in sources])
     used = {}
     figures = set()
+    kept_keys = []
 
     def fresh(ids):
         return any(used.get(finding_id, 0) < 3 for finding_id in ids) if ids else True
@@ -330,9 +401,10 @@ def sanitise_deck(doc, findings, sources):
                     out.append(number)
         return sorted(out)[:4]
 
-    def item_points(items, limit=8, need_refs=True):
-        """Returns (points, finding_ids) after the duplicate and figure checks."""
+    def item_points(items, limit=8, need_refs=True, per_source=2):
+        """Returns (points, finding_ids) after the duplicate, figure and variety checks."""
         out, ids_used = [], []
+        source_tally = {}
         for item in items if isinstance(items, list) else []:
             if isinstance(item, str):
                 item = {'text': item}
@@ -356,6 +428,15 @@ def sanitise_deck(doc, findings, sources):
                 continue  # this finding already carried three slides
             if [n for n in numbers_in(text) if n not in corpus]:
                 continue  # a figure the sources never stated is not allowed on a slide
+            sources_here = numbers_for(ids)
+            if sources_here and any(source_tally.get(number, 0) >= per_source for number in sources_here):
+                continue  # one source cannot carry a whole slide
+            keys = keywords(text)
+            if any(too_similar(keys, other) for other in kept_keys):
+                continue  # the same idea written twice
+            kept_keys.append(keys)
+            for number in sources_here:
+                source_tally[number] = source_tally.get(number, 0) + 1
             take(ids)
             figures.update(numbers_in(text))
             ids_used.extend(ids)
