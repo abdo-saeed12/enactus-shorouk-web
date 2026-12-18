@@ -65,7 +65,7 @@ DECK_RULES_A = DECK_HEAD + (
     '"strategies":[{"name":"the method name from the findings","what":"what it is, one sentence",'
     '"why":"why it matters for a student budget, one sentence",'
     '"steps":[{"text":"one concrete step","refs":[1]}],"when":"when to use it, one sentence"}]}. '
-    'Rules: 2 or 3 strategies, each with 3 to 5 steps. Every step cites the finding it came from. '
+    'Rules: 2 or 3 strategies, each with 3 to 5 steps and never fewer than 3. Every step cites the finding it came from. '
     'No statistics in the text unless the finding states a rule of thumb (a ratio or a threshold).'
 )
 
@@ -89,7 +89,7 @@ DECK_RULES_C = DECK_HEAD + (
     'Shape: {"checklist":[{"text":"a check the team can tick off","refs":[1]}],'
     '"questions":[{"text":"a question worth discussing"}],'
     '"limits":[{"text":"what these sources cannot tell us"}]}. '
-    'Rules: 4 or 5 checklist items, 3 questions, 2 or 3 limits.'
+    'Rules: 4 or 5 checklist items, 3 or 4 questions, 3 or 4 limits.'
 )
 
 
@@ -465,8 +465,19 @@ def sanitise_deck(doc, findings, sources):
         name = clean_text(item.get('name'), 90)
         what = prose(item.get('what'))
         steps = cited(item.get('steps'), limit=5)
-        if not name or not what or len(steps) < 2:
+        if not name or not what or not steps:
             continue
+        if len(steps) < 3:
+            # A strategy with one or two points reads as an empty slide, so its points join
+            # the strategy before it instead of standing alone.
+            if deck['strategies']:
+                previous = deck['strategies'][-1]
+                room = 5 - len(previous['steps'])
+                if room > 0:
+                    previous['steps'].extend(steps[:room])
+                    continue
+            if len(steps) < 2:
+                continue
         deck['strategies'].append({'name': name, 'what': what, 'why': prose(item.get('why')),
                                    'when': prose(item.get('when')), 'steps': steps})
 
@@ -522,7 +533,7 @@ def sanitise_deck(doc, findings, sources):
                           for item in (doc.get('questions') or [])[:4]) if clean_ok(text)]
     deck['limits'] = [{'text': text} for text in
                       (clean_text(item.get('text') if isinstance(item, dict) else item, 220)
-                       for item in (doc.get('limits') or [])[:3]) if clean_ok(text)]
+                       for item in (doc.get('limits') or [])[:4]) if clean_ok(text)]
     return deck
 
 

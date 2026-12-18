@@ -857,16 +857,36 @@
     return groups.length;
   }
 
+  /* A strategy slide never carries fewer than three points: the steps are split into
+     balanced groups of three or more, and a single leftover point is merged back. */
+  function planSteps(count) {
+    if (count <= 5) return [count];
+    const pages = Math.ceil(count / 4);
+    const base = Math.floor(count / pages);
+    let extra = count % pages;
+    const plan = [];
+    for (let i = 0; i < pages; i += 1) {
+      plan.push(base + (extra > 0 ? 1 : 0));
+      if (extra > 0) extra -= 1;
+    }
+    while (plan.length > 1 && plan[plan.length - 1] < 3) {
+      const last = plan.pop();
+      plan[plan.length - 1] += last;
+    }
+    return plan;
+  }
+
   function strategySlides(strategy, index) {
     const made = [];
     const steps = strategy.steps || [];
     const bodyWidth = W * 0.72;
     const leading = 1.45;
-    const LADDER = [[26, 22], [30, 26], [34, 30], [38, 34], [42, 38]];
+    const LADDER = [[26, 22], [30, 26], [34, 30], [38, 34], [42, 38], [24, 20], [22, 18], [20, 17]];
     const heightsAt = (list, size) => list.map(step => size * 1.1 + measure(step.text, size, 500, bodyWidth, leading) + 26);
+    const plan = planSteps(steps.length);
     let cursor = 0;
     let page = 0;
-    while (cursor < steps.length) {
+    for (const count of plan) {
       newSlide();
       accentBar();
       text(`${t.strategy} ${index + 1}${page ? ' \u00b7 ' + t.cont : ''}`, anchor(), 132,
@@ -886,30 +906,19 @@
       }
       const whenH = strategy.when && !page ? 92 : 0;
       const room = BODY_BOTTOM - column - whenH;
-      let pick = LADDER[0];
-      let heights = heightsAt(steps, LADDER[0][1]);
-      let placed = 0;
+      const chunk = steps.slice(cursor, cursor + count);
+      let pick = LADDER[LADDER.length - 1];
+      let heights = heightsAt(chunk, pick[1]);
       for (const size of LADDER) {
-        const trial = heightsAt(steps.slice(cursor), size[1]);
-        let total = 0;
-        let count = 0;
-        for (const height of trial) {
-          if (total + height > room) break;
-          total += height;
-          count += 1;
-        }
-        if (count > placed) {
-          placed = count;
+        const trial = heightsAt(chunk, size[1]);
+        const sum = trial.reduce((acc, value) => acc + value, 0);
+        if (sum <= room) {
           pick = size;
-          heights = trial.slice(0, count);
+          heights = trial;
+          break;
         }
       }
-      if (!placed) {
-        placed = 1;
-        heights = heightsAt(steps.slice(cursor, cursor + 1), pick[1]);
-      }
-      const left = steps.length - cursor;
-      if (placed === 1 && left === 2 && cursor > 0) placed = 2;
+      const placed = count;
       const total = heights.reduce((sum, value) => sum + value, 0);
       column += Math.max(0, (room - total) / 2);
       const x0 = rtl ? W - M - 26 : M + 26;
