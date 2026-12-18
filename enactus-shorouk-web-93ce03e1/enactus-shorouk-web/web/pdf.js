@@ -1270,11 +1270,35 @@
     {w: 470, h: 165, y: 580},
   ];
 
+  /* Where the drawn content actually ends, so a photo can take the space under it
+     instead of only the few fixed bands above. */
+  function contentBottom(canvas) {
+    const g = canvas.getContext('2d');
+    const width = canvas.width, height = canvas.height;
+    let data;
+    try { data = g.getImageData(0, 0, width, height).data; } catch { return height; }
+    for (let row = height - 96; row > 120; row -= 1) {
+      /* Skip the edge strips: the accent bar runs the full height on one side. */
+      for (let col = 64; col < width - 64; col += 8) {
+        const i = (row * width + col) * 4;
+        if (Math.abs(data[i] - 255) > 9 || Math.abs(data[i + 1] - 255) > 9
+            || Math.abs(data[i + 2] - 255) > 9) return row;
+      }
+    }
+    return 120;
+  }
+
   function placePhoto(canvas, photo) {
     if (!photo || !photo.image) return false;
     const img = photo.image;
-    for (const band of PHOTO_BANDS) {
-      if (band.y + band.h + 30 > BODY_BOTTOM) continue;
+    const below = contentBottom(canvas) + 26;
+    const room = H - 120 - below;
+    const computed = room >= 120
+      ? {w: Math.min(620, Math.max(340, Math.round(room * 2.2))), h: Math.min(250, room), y: below}
+      : null;
+    const bands = computed ? [computed].concat(PHOTO_BANDS) : PHOTO_BANDS;
+    for (const band of bands) {
+      if (band.y + band.h + 24 > H - 96) continue;
       const x = rtl ? M : W - M - band.w;
       if (!bandFree(canvas, x, band.y, band.w, band.h)) continue;
       const g = canvas.getContext('2d');
