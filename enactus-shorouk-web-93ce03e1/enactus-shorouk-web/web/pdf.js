@@ -19,7 +19,9 @@
       signal: 'Signals', prior: 'Prior art', gap: 'Gaps', check: 'Field checks',
       cont: 'continued', keyNumbers: 'The key numbers', framework: 'The framework',
       example: 'A worked example', mistakes: 'Common mistakes', execution: 'How to run it',
-      checklist: 'Checklist', discuss: 'For discussion', limits: 'What the data cannot tell us'},
+      checklist: 'Checklist', discuss: 'For discussion', limits: 'What the data cannot tell us', ladderTitle: 'How it builds up',
+      anatomyTitle: 'The anatomy of the plan', compareTitle: 'Budget against actual',
+      causeTitle: 'Why the number moved', strategy: 'Strategy'},
     ar: {contents: 'في الملف', sections: 'أقسام', sources: 'المصادر', steps: 'خطوات جاية',
       findings: 'النتائج', chart: 'النتائج حسب النوع', citations: 'الاستشهادات', section: 'قسم',
       templates: {brief: 'ملف جلسة', assessment: 'تقييم احتياج', campaign: 'ملف حملة', deck: 'ملف عرض'},
@@ -27,7 +29,9 @@
       signal: 'مؤشرات', prior: 'حلول سابقة', gap: 'مش مؤكد', check: 'خطوات تحقق',
       cont: 'تكملة', keyNumbers: 'الأرقام الأساسية', framework: 'إطار العمل',
       example: 'مثال محسوب', mistakes: 'أخطاء شائعة', execution: 'خطوات التنفيذ',
-      checklist: 'قائمة تحقق', discuss: 'للنقاش', limits: 'حدود البيانات'},
+      checklist: 'قائمة تحقق', discuss: 'للنقاش', limits: 'حدود البيانات', ladderTitle: 'إزاي الفكرة بتكبر',
+      anatomyTitle: 'تشريح الخطة', compareTitle: 'الميزانية مقابل الفعلي',
+      causeTitle: 'ليه الرقم اتحرك', strategy: 'استراتيجية'},
   };
 
   let slides = [], ctx = null, docRef = null, t = T.en, pal = PALETTES.brief, rtl = false;
@@ -853,30 +857,277 @@
     return groups.length;
   }
 
+  function strategySlides(strategy, index) {
+    const made = [];
+    const steps = strategy.steps || [];
+    const bodyWidth = W * 0.72;
+    const leading = 1.45;
+    const LADDER = [[26, 22], [30, 26], [34, 30], [38, 34], [42, 38]];
+    const heightsAt = (list, size) => list.map(step => size * 1.1 + measure(step.text, size, 500, bodyWidth, leading) + 26);
+    let cursor = 0;
+    let page = 0;
+    while (cursor < steps.length) {
+      newSlide();
+      accentBar();
+      text(`${t.strategy} ${index + 1}${page ? ' \u00b7 ' + t.cont : ''}`, anchor(), 132,
+        {size: 22, weight: 600, color: pal.accent});
+      ctx.fillStyle = pal.gold;
+      ctx.fillRect(rtl ? W - M - 120 : M, 156, 120, 6);
+      let column = 236;
+      if (!page) {
+        column = bigTitle(strategy.name, column, {size: 52, width: W * 0.8});
+        if (strategy.what) {
+          column += paragraph(strategy.what, anchor(), column + 24, W * 0.74,
+            {size: 26, color: MUTED, leading: 1.5}) + 22;
+        }
+      } else {
+        column = bigTitle(strategy.name, 236, {size: 38, width: W * 0.8, color: INK});
+        column += 22;
+      }
+      const whenH = strategy.when && !page ? 92 : 0;
+      const room = BODY_BOTTOM - column - whenH;
+      let pick = LADDER[0];
+      let heights = heightsAt(steps, LADDER[0][1]);
+      let placed = 0;
+      for (const size of LADDER) {
+        const trial = heightsAt(steps.slice(cursor), size[1]);
+        let total = 0;
+        let count = 0;
+        for (const height of trial) {
+          if (total + height > room) break;
+          total += height;
+          count += 1;
+        }
+        if (count > placed) {
+          placed = count;
+          pick = size;
+          heights = trial.slice(0, count);
+        }
+      }
+      if (!placed) {
+        placed = 1;
+        heights = heightsAt(steps.slice(cursor, cursor + 1), pick[1]);
+      }
+      const left = steps.length - cursor;
+      if (placed === 1 && left === 2 && cursor > 0) placed = 2;
+      const total = heights.reduce((sum, value) => sum + value, 0);
+      column += Math.max(0, (room - total) / 2);
+      const x0 = rtl ? W - M - 26 : M + 26;
+      const textX = rtl ? W - M - 74 : M + 74;
+      steps.slice(cursor, cursor + placed).forEach((step, i) => {
+        const size = pick[1];
+        const centre = column + size * 0.6;
+        ctx.fillStyle = pal.accent;
+        ctx.beginPath();
+        ctx.arc(x0, centre, 22, 0, Math.PI * 2);
+        ctx.fill();
+        text(String(cursor + i + 1), x0, centre + 8, {size: 22, weight: 700, color: '#FFFFFF', align: 'center'});
+        const drawn = paragraphWithChips(step.text, textX, centre + size * 0.36, bodyWidth,
+          {size, weight: 500, color: INK, leading, align: rtl ? 'right' : 'left'}, step.refs);
+        column += size * 1.1 + drawn + 26;
+      });
+      if (whenH) {
+        const boxY = BODY_BOTTOM - 74;
+        roundRect(M - 20, boxY, W - (M - 20) * 2, 74, 18, pal.soft);
+        text(t.when || (rtl ? 'امتى تستخدمها' : 'When to use it'), rtl ? W - M - 6 : M + 6, boxY + 30,
+          {size: 18, weight: 700, color: pal.accent});
+        paragraph(strategy.when, rtl ? W - M - 150 : M + 150, boxY + 32, W - M * 2 - 200,
+          {size: 20, color: INK, leading: 1.35, align: rtl ? 'right' : 'left'});
+      }
+      made.push(1);
+      cursor += placed;
+      page += 1;
+    }
+    return made.length;
+  }
+
+  function ladderDiagram(title, steps) {
+    newSlide();
+    const top = slideHead(t.ladderTitle, title || null, {size: 44});
+    const list = steps.slice(0, 5);
+    const gap = 22;
+    const width = (W - M * 2 - gap * (list.length - 1)) / list.length;
+    const avail = BODY_BOTTOM - top;
+    const heights = ['58%', '70%', '82%', '92%', '100%'];
+    list.forEach((step, i) => {
+      const order = rtl ? list.length - 1 - i : i;
+      const x = M + order * (width + gap);
+      const height = avail * (parseFloat(heights[i]) / 100);
+      const y = BODY_BOTTOM - height;
+      const last = i === list.length - 1;
+      roundRect(x, y, width, height, 22, last ? pal.accent : pal.soft);
+      const edge = rtl ? x + width - 26 : x + 26;
+      text(String(i + 1).padStart(2, '0'), edge, y + 52,
+        {size: 30, weight: 700, color: last ? pal.gold : pal.accent, align: rtl ? 'right' : 'left'});
+      const label = clip(step.label, 34);
+      text(label, edge, y + 92, {size: 22, weight: 700, color: last ? '#FFFFFF' : pal.accent,
+        align: rtl ? 'right' : 'left'});
+      const bodySize = height > 300 ? 19 : 17;
+      paragraph(step.text, edge, y + 126, width - 52,
+        {size: bodySize, color: last ? '#FFF8EE' : INK, leading: 1.4, align: rtl ? 'right' : 'left'});
+      if (step.refs && step.refs.length) drawChips(step.refs, edge, y + height - 22, rtl, 15);
+    });
+  }
+
+  function anatomySlide(title, center, labels) {
+    newSlide();
+    const top = slideHead(t.anatomyTitle, title || null, {size: 44});
+    const list = labels.slice(0, 6);
+    const half = Math.ceil(list.length / 2);
+    const centreW = 340, centreH = 150;
+    const cx = W / 2, cy = top + (BODY_BOTTOM - top) / 2;
+    const boxX = cx - centreW / 2, boxY = cy - centreH / 2;
+    const colW = 330;
+    const rowH = Math.min(110, (BODY_BOTTOM - top - 40) / Math.max(half, 1));
+    const startY = cy - (rowH * half) / 2 + rowH / 2;
+    list.forEach((label, i) => {
+      const rightSide = i < half;
+      const row = rightSide ? i : i - half;
+      const y = startY + row * rowH;
+      const boxXPos = rightSide ? boxX - colW - 40 : boxX + centreW + 40;
+      const anchorX = rightSide ? boxXPos + colW : boxXPos;
+      roundRect(boxXPos, y - 34, colW, 68, 16, pal.soft);
+      text(clip(label.text, 40), rightSide ? anchorX - 16 : anchorX + 16, y + 8,
+        {size: 19, weight: 600, color: INK, align: rightSide ? 'right' : 'left'});
+      ctx.strokeStyle = pal.accent;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      const fromX = rightSide ? boxXPos + colW : boxXPos;
+      const toX = rightSide ? boxX : boxX + centreW;
+      const midX = (fromX + toX) / 2;
+      ctx.moveTo(fromX, y);
+      ctx.lineTo(midX, y);
+      ctx.lineTo(midX, cy);
+      ctx.lineTo(toX, cy);
+      ctx.stroke();
+    });
+    roundRect(boxX, boxY, centreW, centreH, 24, pal.accent);
+    paragraph(center, cx, cy - 6, centreW - 44,
+      {size: 26, weight: 700, color: '#FFFFFF', leading: 1.3, align: 'center'});
+  }
+
+  function compareSlide(title, columns, rows, note) {
+    newSlide();
+    const top = slideHead(t.compareTitle, title || null, {size: 44});
+    const list = rows.slice(0, 4);
+    const head = columns.length ? columns : ['Budget', 'Actual', 'Difference'];
+    const labelW = 340, valueW = (W - M * 2 - labelW) / 3;
+    const rowH = Math.min(96, (BODY_BOTTOM - top - 120) / Math.max(list.length + 1, 1));
+    let y = top + 40;
+    ctx.fillStyle = pal.soft;
+    ctx.fillRect(M, y - 34, W - M * 2, 52);
+    const headX = (index) => {
+      const order = rtl ? 2 - index : index;
+      const x = M + labelW + order * valueW;
+      return rtl ? x + valueW - 24 : x + 24;
+    };
+    text(rtl ? 'البيان' : 'Line', rtl ? W - M - 24 : M + 24, y,
+      {size: 20, weight: 700, color: pal.accent, align: rtl ? 'right' : 'left'});
+    head.slice(0, 3).forEach((value, i) => {
+      text(value, headX(i), y, {size: 20, weight: 700, color: pal.accent,
+        align: rtl ? 'right' : 'left'});
+    });
+    y += rowH * 0.9;
+    list.forEach((row, index) => {
+      if (index % 2 === 0) {
+        ctx.fillStyle = '#F8FAFB';
+        ctx.fillRect(M - 16, y - 34, W - (M - 16) * 2, rowH - 8);
+      }
+      text(clip(row.label, 40), rtl ? W - M - 24 : M + 24, y,
+        {size: 21, weight: 600, color: INK, align: rtl ? 'right' : 'left'});
+      [row.a, row.b, row.c].forEach((value, i) => {
+        if (!value) return;
+        const isDiff = i === 2;
+        text(String(value), headX(i), y, {size: isDiff ? 23 : 22, weight: isDiff ? 700 : 500,
+          color: isDiff ? pal.accent : INK, align: rtl ? 'right' : 'left'});
+      });
+      y += rowH;
+    });
+    ctx.strokeStyle = LINE;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(M, y - rowH * 0.55);
+    ctx.lineTo(W - M, y - rowH * 0.55);
+    ctx.stroke();
+    if (note) {
+      paragraph(note, anchor(), y + 26, W * 0.8,
+        {size: 21, color: MUTED, leading: 1.4});
+    }
+  }
+
+  function causeSlide(title, cause, effect, concept) {
+    newSlide();
+    const top = slideHead(t.causeTitle, title || null, {size: 44});
+    const avail = BODY_BOTTOM - top;
+    const boxH = Math.min(190, avail * 0.4);
+    const boxW = (W - M * 2 - 150) / 2;
+    const y = top + Math.max(10, (avail - boxH - 150) / 2);
+    const leftX = rtl ? W - M - boxW : M;
+    const rightX = rtl ? M : M + boxW + 150;
+    roundRect(leftX, y, boxW, boxH, 22, pal.soft);
+    paragraph(cause, leftX + boxW / 2, y + boxH / 2 - 8, boxW - 48,
+      {size: 24, weight: 500, color: INK, leading: 1.4, align: 'center'});
+    roundRect(rightX, y, boxW, boxH, 22, pal.accent);
+    paragraph(effect, rightX + boxW / 2, y + boxH / 2 - 8, boxW - 48,
+      {size: 24, weight: 500, color: '#FFFFFF', leading: 1.4, align: 'center'});
+    // the arrow between them
+    const arrowY = y + boxH / 2;
+    const fromX = rtl ? rightX + boxW + 20 : leftX + boxW + 20;
+    const toX = rtl ? leftX - 20 : rightX - 20;
+    ctx.strokeStyle = pal.gold;
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(fromX, arrowY);
+    ctx.lineTo(toX, arrowY);
+    ctx.stroke();
+    ctx.fillStyle = pal.gold;
+    ctx.beginPath();
+    ctx.moveTo(toX, arrowY);
+    ctx.lineTo(toX + (rtl ? 26 : -26), arrowY - 16);
+    ctx.lineTo(toX + (rtl ? 26 : -26), arrowY + 16);
+    ctx.closePath();
+    ctx.fill();
+    if (concept && concept.name) {
+      const cardY = y + boxH + 40;
+      roundRect(M, cardY, W - M * 2, 108, 20, pal.soft);
+      text(concept.name, anchor(), cardY + 40, {size: 24, weight: 700, color: pal.accent});
+      paragraph(concept.text, anchor(), cardY + 76, W - M * 2 - 60,
+        {size: 21, color: INK, leading: 1.35});
+    }
+  }
+
   function renderSessionDeck(deck, doc) {
     const entries = [];
     docRef.subject = deck.subject || docRef.subject;
     docRef.lede = deck.lede || docRef.lede;
     coverSlide();
     const icons = ['doc', 'chart', 'steps'];
-    if (deck.kpis && deck.kpis.length >= 2) {
-      kpiSlide(deck.kpis.map((item, i) => ({label: item.label, value: item.value, note: item.note,
-        icon: icons[i % icons.length]})), t.atAGlance, doc);
+    const note = (title, before) => entries.push({title, slide: slides[before]});
+    if (deck.ladder && deck.ladder.steps && deck.ladder.steps.length >= 3) {
+      let before = slides.length;
+      ladderDiagram(deck.ladder.title, deck.ladder.steps);
+      note(deck.ladder.title || t.ladderTitle, before);
     }
-    if (deck.numbers && deck.numbers.length) numbersSlide(t.keyNumbers, deck.numbers);
-    if (deck.framework && deck.framework.steps && deck.framework.steps.length >= 3) {
-      numberedSteps(t.framework, deck.framework.name, deck.framework.steps);
+    if (deck.anatomy && deck.anatomy.labels && deck.anatomy.labels.length >= 3) {
+      let before = slides.length;
+      anatomySlide(deck.anatomy.title, deck.anatomy.center, deck.anatomy.labels);
+      note(deck.anatomy.title || t.anatomyTitle, before);
     }
-    if (deck.example && deck.example.lines && deck.example.lines.length >= 2) {
-      exampleSlide(t.example, deck.example);
-    }
-    (deck.sections || []).forEach((section, i) => {
+    (deck.strategies || []).forEach((strategy, i) => {
       const before = slides.length;
-      const made = deckSectionSlides(section, i);
-      if (made) entries.push({title: section.heading, page: before + 2});
+      if (strategySlides(strategy, i)) note(strategy.name, before);
     });
-    if (deck.mistakes && deck.mistakes.length) markedList(t.mistakes, null, deck.mistakes, 'cross');
-    if (deck.steps && deck.steps.length >= 2) numberedSteps(t.execution, null, deck.steps);
+    if (deck.compare && deck.compare.rows && deck.compare.rows.length >= 2) {
+      let before = slides.length;
+      compareSlide(deck.compare.title, deck.compare.columns, deck.compare.rows, deck.compare.note);
+      note(deck.compare.title || t.compareTitle, before);
+    }
+    if (deck.cause && deck.cause.cause && deck.cause.effect) {
+      let before = slides.length;
+      causeSlide(deck.cause.title, deck.cause.cause, deck.cause.effect, deck.cause.concept);
+      note(deck.cause.title || t.causeTitle, before);
+    }
     if (deck.checklist && deck.checklist.length) markedList(t.checklist, null, deck.checklist, 'check');
     if (deck.questions && deck.questions.length) questionsSlide(t.discuss, deck.questions);
     if (deck.limits && deck.limits.length) markedList(t.limits, null, deck.limits, 'cross');
@@ -944,8 +1195,12 @@
       const entries = renderSessionDeck(sessionDeck, doc);
       const list = numberSources(doc.turns);
       if (list.length) sourcesSlide(list);
-      agendaSlide(entries.length ? entries : [{title: docRef.subject || docRef.title, page: 3}]);
+      agendaSlide([]);
       slides.splice(1, 0, slides.pop());
+      const rows = entries.map(entry => ({title: entry.title,
+        page: slides.indexOf(entry.slide) + 1}));
+      agendaSlide(rows.length ? rows : [{title: docRef.subject || docRef.title, page: 3}]);
+      slides[1] = slides.pop();
       slides.forEach((canvas, i) => {
         ctx = canvas.getContext('2d');
         slideFooter(i + 1);
