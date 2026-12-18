@@ -52,6 +52,11 @@
     return lines;
   }
 
+  function measure(text, size, weight, leading) {
+    const font = `${weight || 400} ${size}px ${family(false)}`;
+    return wrap(text, font, PAGE_W - MARGIN * 2).length * size * (leading || 1.85);
+  }
+
   function putLine(line, font, color, rtl, step, x) {
     ctx.font = font;
     ctx.fillStyle = color;
@@ -158,27 +163,26 @@
     ctx.fillRect(MARGIN, y, PAGE_W - MARGIN * 2, 2);
     y += 52;
     for (const entry of entries) {
+      const label = `${entry.index} · ${entry.title}`;
       const font = `500 24px ${family(false)}`;
       ctx.font = font;
-      ctx.fillStyle = C.ink;
-      const label = `${entry.index} · ${entry.title}`;
-      const rtlLine = AR.test(label);
-      ctx.direction = rtlLine ? 'rtl' : 'ltr';
-      ctx.textAlign = rtlLine ? 'right' : 'left';
-      const startX = rtlLine ? PAGE_W - MARGIN : MARGIN;
-      ctx.fillText(label, startX, y);
       const width = ctx.measureText(label).width;
+      ctx.fillStyle = C.ink;
+      ctx.direction = rtl ? 'rtl' : 'ltr';
+      ctx.textAlign = rtl ? 'right' : 'left';
+      ctx.fillText(label, rtl ? PAGE_W - MARGIN : MARGIN, y);
       ctx.fillStyle = C.brass;
       ctx.font = `600 22px ${family(false)}`;
       ctx.direction = 'ltr';
-      ctx.textAlign = 'right';
-      ctx.fillText(String(entry.page), PAGE_W - MARGIN, y);
-      const numberWidth = ctx.measureText(String(entry.page)).width;
-      // dotted leader between the label and the page number
-      const from = rtlLine ? PAGE_W - MARGIN - width - 14 : MARGIN + width + 14;
-      const to = PAGE_W - MARGIN - numberWidth - 14;
-      const left = Math.min(from, to), right = Math.max(from, to);
-      if (right - left > 8) {
+      ctx.textAlign = rtl ? 'left' : 'right';
+      const number = String(entry.page);
+      ctx.fillText(number, rtl ? MARGIN : PAGE_W - MARGIN, y);
+      const numberWidth = ctx.measureText(number).width;
+      // dotted leader between the title and the page number
+      const titleEdge = rtl ? PAGE_W - MARGIN - width - 16 : MARGIN + width + 16;
+      const numberEdge = rtl ? MARGIN + numberWidth + 16 : PAGE_W - MARGIN - numberWidth - 16;
+      const left = Math.min(titleEdge, numberEdge), right = Math.max(titleEdge, numberEdge);
+      if (right - left > 20) {
         ctx.fillStyle = '#DCCBA8';
         for (let x = left; x < right; x += 12) ctx.fillRect(x, y - 5, 3, 2);
       }
@@ -209,6 +213,12 @@
   function citations(list) {
     if (!list || !list.length) return;
     const label = docRef.lang === 'en' ? 'Citations' : 'الاستشهادات';
+    let height = 44;
+    for (const item of list) {
+      height += measure(`[${item.number}] ${item.title || item.url}`, 20, 400, 1.55) + 4;
+      height += measure(item.url, 16, 400, 1.4) + 8;
+    }
+    ensure(height + 12);
     y += 6;
     ctx.font = `600 21px ${family(false)}`;
     ctx.fillStyle = C.brass;
@@ -224,9 +234,27 @@
     }
   }
 
+  function estimate(turn) {
+    let height = 84;
+    height += measure(turn.prompt, 27, 600, 1.65) + 44;
+    for (const block of String(turn.answer || '').split(/\n+/)) {
+      const line = block.trim();
+      if (!line) continue;
+      height += line.length < 70 && /[:：]$/.test(line) ? 52 : measure(line, 26, 400, 1.9) + 16;
+    }
+    for (const item of turn.citations || []) {
+      height += measure(`[${item.number}] ${item.title || item.url}`, 20, 400, 1.55) + 4;
+      height += measure(item.url, 16, 400, 1.4) + 8;
+    }
+    if (turn.citations && turn.citations.length) height += 50;
+    return height + 40;
+  }
+
   function section(turn, index) {
     const startPage = pages.length;
     const headingText = turn.tool || (docRef.lang === 'en' ? 'Conversation' : 'المحادثة');
+    const needed = estimate(turn);
+    if (y + needed > PAGE_H - 190 && needed < PAGE_H - 190 - 220) newPage();
     ensure(180);
     // number badge
     const badgeSize = 44;

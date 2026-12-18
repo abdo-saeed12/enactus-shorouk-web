@@ -892,8 +892,11 @@ function documentFor(area) {
     (result.sources || []).forEach(r => sources.push({title: r.title, url: r.url}));
     const labels = {signal: tr('مؤشرات على المشكلة', 'Signals of need'), prior_art: tr('حلول سابقة', 'Prior art'), gap: tr('مش مؤكد', 'Not established'), next_check: tr('خطوة تحقق', 'Next check')};
     const findings = (result.assessment || []).map(f => `${labels[f.kind] || ''}: ${f.text}`).join('\n\n');
-    const found = (result.results || []).slice(0, 6)
-      .map(r => `${r.title}${r.detail ? ' — ' + r.detail : ''}${r.excerpt ? '\n' + r.excerpt : ''}`).join('\n\n');
+    const related = (result.results || []).length;
+    const found = related
+      ? tr(`البحث رجّع ${related} مصدر مرتبط بالموضوع. التفاصيل واللينكات مرقّمة تحت في الاستشهادات.`,
+           `${related} sources relate to this topic. Titles and links are numbered under Citations.`)
+      : '';
     return {
       prompt: turn.prompt,
       tool: tool ? tr(tool.ar, tool.en) : '',
