@@ -26,6 +26,7 @@
       empty: 'مفيش ملخص بصري اتبنى للجلسة دي.'},
   };
   let pages = [], ctx = null, y = 0, docRef = null, accent = C.wine, t = T.en;
+  let summarySet = null, summaryPage = 0;
 
   function layoutRtl() {
     return AR.test(docRef.title);
@@ -482,6 +483,22 @@
     }
   }
 
+  function summaryKey(text) {
+    return String(text || '').replace(/^([0-9\u0660-\u0669]{1,2}[.)\-]|[-•*])\s+/, '')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  function isSummarized(line) {
+    if (!summarySet || !summarySet.size) return false;
+    const key = summaryKey(line);
+    if (!key) return false;
+    if (summarySet.has(key)) return true;
+    for (const item of summarySet) {
+      if (item.length > 24 && (key.includes(item) || item.includes(key))) return true;
+    }
+    return false;
+  }
+
   function estimate(turn) {
     let height = 84;
     height += measure(turn.prompt, 27, 600, 1.65) + 44;
@@ -525,9 +542,20 @@
     y += 64;
     rule(C.line, 1);
     questionBlock(turn.prompt);
+    let pointerDone = false;
     for (const block of String(turn.answer || '').split(/\n+/)) {
       const line = block.trim();
       if (!line) continue;
+      if (isSummarized(line)) {
+        if (!pointerDone) {
+          const text = docRef.lang === 'en'
+            ? `The full list is on page ${summaryPage}.`
+            : `القائمة الكاملة في صفحة ${summaryPage}.`;
+          paragraph(text, {size: 20, color: C.brass, leading: 1.6, gap: 14});
+          pointerDone = true;
+        }
+        continue;
+      }
       const looksHeading = line.length < 70 && (/[:：]$/.test(line) || /^#{1,4}\s/.test(line) || /^\*\*.+\*\*$/.test(line));
       if (looksHeading) heading(line.replace(/^#{1,4}\s*/, '').replace(/\*\*/g, ''), 2);
       else paragraph(line.replace(/^\*\*(.+)\*\*$/, '$1'), {size: 26, color: C.ink, leading: 1.9, gap: 16});
@@ -613,6 +641,9 @@
     cover();
     newPage(true);           // reserved for the contents page
     newPage();               // the visual page
+    summaryPage = pages.length;
+    summarySet = new Set(
+      (doc.template === 'assessment' ? findings.map(f => f.text) : steps).map(summaryKey));
     kpiBand([
       {label: t.sections, value: doc.turns.length},
       {label: t.sources, value: sources.length},
