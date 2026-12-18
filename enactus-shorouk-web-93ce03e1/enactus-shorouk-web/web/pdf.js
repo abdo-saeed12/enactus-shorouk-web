@@ -35,10 +35,27 @@
   };
 
   let slides = [], ctx = null, docRef = null, t = T.en, pal = PALETTES.brief, rtl = false;
+  let boxes = [], slideBoxes = [], layoutIssues = [];
   let summaryKeys = new Set(), summarySlide = 0;
 
   /* ---------- primitives ---------- */
+  function auditBoxes(list, page) {
+    for (let i = 0; i < list.length; i += 1) {
+      for (let j = i + 1; j < list.length; j += 1) {
+        const a = list[i], b = list[j];
+        const overlapX = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+        const overlapY = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+        if (overlapX > 6 && overlapY > 4) {
+          layoutIssues.push({page, a: a.text, b: b.text,
+            overlap: [Math.round(overlapX), Math.round(overlapY)]});
+        }
+      }
+    }
+  }
+
   function newSlide(background) {
+    if (slides.length) slideBoxes.push(boxes);
+    boxes = [];
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -82,9 +99,16 @@
     ctx.font = font(size, weight);
     ctx.fillStyle = opts.color || INK;
     ctx.direction = opts.ltr ? 'ltr' : dir();
-    ctx.textAlign = opts.align || (rtl ? 'right' : 'left');
+    const align = opts.align || (rtl ? 'right' : 'left');
+    ctx.textAlign = align;
     ctx.fillText(value, x, y);
-    return ctx.measureText(value).width;
+    const width = ctx.measureText(value).width;
+    if (!opts.untracked) {
+      const x0 = align === 'right' ? x - width : (align === 'center' ? x - width / 2 : x);
+      boxes.push({x0, x1: x0 + width, y0: y - size * 0.8, y1: y + size * 0.26,
+        text: String(value).slice(0, 40)});
+    }
+    return width;
   }
 
   function paragraph(value, x, y, maxWidth, opts) {
@@ -1034,21 +1058,23 @@
     const top = slideHead(t.compareTitle, title || null, {size: 44});
     const list = rows.slice(0, 4);
     const head = columns.length ? columns : ['Budget', 'Actual', 'Difference'];
-    const labelW = 340, valueW = (W - M * 2 - labelW) / 3;
     const rowH = Math.min(96, (BODY_BOTTOM - top - 120) / Math.max(list.length + 1, 1));
+    ctx.font = font(21, 600);
+    const widest = Math.max(0, ...list.map(row => ctx.measureText(String(row.label || '')).width));
+    const labelW = Math.min(Math.max(300, widest + 76), W * 0.34);
+    const valueW = (W - M * 2 - labelW) / 3;
+    /* The label column sits on the outer edge; the three value columns fill the rest.
+       Each column is placed from its own edge, so the label can never land on a figure. */
+    const labelX = rtl ? W - M - 24 : M + 24;
+    const labelAlign = rtl ? 'right' : 'left';
+    const valueX = (i) => (rtl ? W - M - labelW - i * valueW - 24 : M + labelW + i * valueW + 24);
+    const valueAlign = rtl ? 'right' : 'left';
     let y = top + 40;
     ctx.fillStyle = pal.soft;
     ctx.fillRect(M, y - 34, W - M * 2, 52);
-    const headX = (index) => {
-      const order = rtl ? 2 - index : index;
-      const x = M + labelW + order * valueW;
-      return rtl ? x + valueW - 24 : x + 24;
-    };
-    text(rtl ? 'البيان' : 'Line', rtl ? W - M - 24 : M + 24, y,
-      {size: 20, weight: 700, color: pal.accent, align: rtl ? 'right' : 'left'});
+    text(rtl ? 'البيان' : 'Line', labelX, y, {size: 20, weight: 700, color: pal.accent, align: labelAlign});
     head.slice(0, 3).forEach((value, i) => {
-      text(value, headX(i), y, {size: 20, weight: 700, color: pal.accent,
-        align: rtl ? 'right' : 'left'});
+      text(value, valueX(i), y, {size: 20, weight: 700, color: pal.accent, align: valueAlign});
     });
     y += rowH * 0.9;
     list.forEach((row, index) => {
@@ -1056,13 +1082,18 @@
         ctx.fillStyle = '#F8FAFB';
         ctx.fillRect(M - 16, y - 34, W - (M - 16) * 2, rowH - 8);
       }
-      text(clip(row.label, 40), rtl ? W - M - 24 : M + 24, y,
-        {size: 21, weight: 600, color: INK, align: rtl ? 'right' : 'left'});
+      const label = String(row.label || '');
+      let labelSize = 21;
+      ctx.font = font(labelSize, 600);
+      while (labelSize > 16 && ctx.measureText(label).width > labelW - 56) {
+        labelSize -= 1;
+        ctx.font = font(labelSize, 600);
+      }
+      text(clip(label, 46), labelX, y, {size: labelSize, weight: 600, color: INK, align: labelAlign});
       [row.a, row.b, row.c].forEach((value, i) => {
         if (!value) return;
         if (i < 2) {
-          text(String(value), headX(i), y, {size: 22, weight: 500, color: INK,
-            align: rtl ? 'right' : 'left'});
+          text(String(value), valueX(i), y, {size: 22, weight: 500, color: INK, align: valueAlign});
           return;
         }
         const number = parseFloat(String(value).replace(/[^0-9.+-]/g, ''));
@@ -1070,11 +1101,9 @@
         const under = !Number.isNaN(number) && number < 0;
         const colour = over ? '#B42318' : (under ? '#1E7A46' : MUTED);
         const verdict = over ? (rtl ? 'زيادة' : 'over') : (under ? (rtl ? 'وفر' : 'under') : (rtl ? 'مطابق' : 'on plan'));
-        text(String(value), headX(2), y, {size: 23, weight: 700, color: colour,
-          align: rtl ? 'right' : 'left'});
-        const verdictX = rtl ? headX(2) - 96 : headX(2) + 96;
-        text(verdict, verdictX, y, {size: 15, weight: 600, color: colour,
-          align: rtl ? 'right' : 'left'});
+        const width = text(String(value), valueX(2), y, {size: 23, weight: 700, color: colour, align: valueAlign});
+        const verdictX = rtl ? valueX(2) - width - 12 : valueX(2) + width + 12;
+        text(verdict, verdictX, y, {size: 15, weight: 600, color: colour, align: valueAlign});
       });
       y += rowH;
     });
@@ -1329,6 +1358,9 @@
 
   /* ---------- build ---------- */
   async function render(doc) {
+    layoutIssues = [];
+    boxes = [];
+    slideBoxes = [];
     docRef = doc;
     t = T[doc.lang] || T.en;
     pal = PALETTES[doc.template] || PALETTES.brief;
@@ -1345,9 +1377,12 @@
         page: slides.indexOf(entry.slide) + 1}));
       agendaSlide(rows.length ? rows : [{title: docRef.subject || docRef.title, page: 3}]);
       slides[1] = slides.pop();
+      slideBoxes.push(boxes);
       slides.forEach((canvas, i) => {
         ctx = canvas.getContext('2d');
+        boxes = slideBoxes[i] || [];
         slideFooter(i + 1);
+        auditBoxes(boxes, i + 1);
       });
       return slides;
     }
@@ -1383,11 +1418,18 @@
     if (sources.length) sourcesSlide(sources);
     agendaSlide(agenda.length ? agenda : [{title: docRef.subject || docRef.title, page: 3}]);
     slides.splice(1, 0, slides.pop());
+    slideBoxes.push(boxes);
     slides.forEach((canvas, i) => {
       ctx = canvas.getContext('2d');
+      boxes = slideBoxes[i] || [];
       slideFooter(i + 1);
+      auditBoxes(boxes, i + 1);
     });
     return slides;
+  }
+
+  function issues() {
+    return layoutIssues;
   }
 
   async function ready() {
@@ -1448,5 +1490,5 @@
     window.addEventListener('afterprint', () => host.replaceChildren(), {once: true});
   }
 
-  window.EnactusPDF = {export: exportPdf, print, preview: render};
+  window.EnactusPDF = {export: exportPdf, print, preview: render, issues, audit: auditBoxes};
 })();
