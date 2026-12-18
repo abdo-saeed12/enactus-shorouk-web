@@ -1,0 +1,401 @@
+{
+  "governorates": [
+    {
+      "id": "cairo", "ar": "القاهرة", "en": "Cairo",
+      "cities": [
+        {"ar": "مدينة نصر", "en": "Nasr City"},
+        {"ar": "مصر الجديدة", "en": "Heliopolis"},
+        {"ar": "المعادي", "en": "Maadi"},
+        {"ar": "حلوان", "en": "Helwan"},
+        {"ar": "وسط البلد", "en": "Downtown"},
+        {"ar": "شبرا", "en": "Shubra"},
+        {"ar": "المقطم", "en": "Mokattam"},
+        {"ar": "القاهرة الجديدة", "en": "New Cairo"},
+        {"ar": "التجمع الخامس", "en": "Fifth Settlement"},
+        {"ar": "الزمالك", "en": "Zamalek"},
+        {"ar": "العباسية", "en": "Abbassia"},
+        {"ar": "مصر القديمة", "en": "Old Cairo"},
+        {"ar": "السيدة زينب", "en": "Sayeda Zeinab"},
+        {"ar": "الدرب الأحمر", "en": "El Darb El Ahmar"},
+        {"ar": "حدائق القبة", "en": "Hadayek El Kobba"},
+        {"ar": "عين شمس", "en": "Ain Shams"},
+        {"ar": "المرج", "en": "El Marg"},
+        {"ar": "التبين", "en": "El Tebbin"}
+      ]
+    },
+    {
+      "id": "giza", "ar": "الجيزة", "en": "Giza",
+      "cities": [
+        {"ar": "الجيزة", "en": "Giza"},
+        {"ar": "الدقي", "en": "Dokki"},
+        {"ar": "المهندسين", "en": "Mohandessin"},
+        {"ar": "العجوزة", "en": "Agouza"},
+        {"ar": "إمبابة", "en": "Imbaba"},
+        {"ar": "بولاق الدكرور", "en": "Boulaq El Dakrour"},
+        {"ar": "الهرم", "en": "Haram"},
+        {"ar": "فيصل", "en": "Faisal"},
+        {"ar": "حدائق الأهرام", "en": "Hadayek El Ahram"},
+        {"ar": "الشيخ زايد", "en": "Sheikh Zayed"},
+        {"ar": "٦ أكتوبر", "en": "6th of October"},
+        {"ar": "كرداسة", "en": "Kerdasa"},
+        {"ar": "أوسيم", "en": "Awsim"},
+        {"ar": "منشأة القناطر", "en": "Manshiyat El Qanater"},
+        {"ar": "أبو النمرس", "en": "Abu El Nomros"},
+        {"ar": "البدرشين", "en": "El Badrashein"},
+        {"ar": "الصف", "en": "El Saff"},
+        {"ar": "أطفيح", "en": "Atfih"},
+        {"ar": "العياط", "en": "El Ayyat"},
+        {"ar": "الحوامدية", "en": "El Hawamdeya"}
+      ]
+    },
+    {
+      "id": "alexandria", "ar": "الإسكندرية", "en": "Alexandria",
+      "cities": [
+        {"ar": "الإسكندرية", "en": "Alexandria"},
+        {"ar": "العجمي", "en": "Agami"},
+        {"ar": "العامرية", "en": "Amreya"},
+        {"ar": "الدخيلة", "en": "El Dekheila"},
+        {"ar": "سيدي جابر", "en": "Sidi Gaber"},
+        {"ar": "سموحة", "en": "Smouha"},
+        {"ar": "سيدي بشر", "en": "Sidi Bishr"},
+        {"ar": "العصافرة", "en": "El Asafra"},
+        {"ar": "المنتزه", "en": "El Montazah"},
+        {"ar": "محرم بك", "en": "Moharam Bek"},
+        {"ar": "كرموز", "en": "Karmouz"},
+        {"ar": "الجمرك", "en": "El Gomrok"},
+        {"ar": "برج العرب", "en": "Borg El Arab"},
+        {"ar": "أبو قير", "en": "Abu Qir"},
+        {"ar": "المكس", "en": "El Max"}
+      ]
+    },
+    {
+      "id": "qalyubia", "ar": "القليوبية", "en": "Qalyubia",
+      "cities": [
+        {"ar": "بنها", "en": "Banha"},
+        {"ar": "شبرا الخيمة", "en": "Shubra El Kheima"},
+        {"ar": "قليوب", "en": "Qalyub"},
+        {"ar": "القناطر الخيرية", "en": "El Qanater El Khayreya"},
+        {"ar": "الخانكة", "en": "El Khanka"},
+        {"ar": "كفر شكر", "en": "Kafr Shukr"},
+        {"ar": "طوخ", "en": "Toukh"},
+        {"ar": "شبين القناطر", "en": "Shibin El Qanater"},
+        {"ar": "قها", "en": "Qaha"}
+      ]
+    },
+    {
+      "id": "dakahlia", "ar": "الدقهلية", "en": "Dakahlia",
+      "cities": [
+        {"ar": "المنصورة", "en": "Mansoura"},
+        {"ar": "ميت غمر", "en": "Mit Ghamr"},
+        {"ar": "طلخا", "en": "Talkha"},
+        {"ar": "دكرنس", "en": "Dekernes"},
+        {"ar": "بلقاس", "en": "Belqas"},
+        {"ar": "شربين", "en": "Sherbin"},
+        {"ar": "منية النصر", "en": "Minyat El Nasr"},
+        {"ar": "أجا", "en": "Aga"},
+        {"ar": "السنبلاوين", "en": "El Senbellawein"},
+        {"ar": "تمي الأمديد", "en": "Tami El Amdid"},
+        {"ar": "بني عبيد", "en": "Beni Ebeid"},
+        {"ar": "نبروه", "en": "Nabroh"},
+        {"ar": "الجمالية", "en": "El Gamaliya"},
+        {"ar": "المطرية", "en": "El Matareya"},
+        {"ar": "جمصة", "en": "Gamasa"}
+      ]
+    },
+    {
+      "id": "sharqia", "ar": "الشرقية", "en": "Sharqia",
+      "cities": [
+        {"ar": "الزقازيق", "en": "Zagazig"},
+        {"ar": "بلبيس", "en": "Bilbeis"},
+        {"ar": "العاشر من رمضان", "en": "10th of Ramadan"},
+        {"ar": "منيا القمح", "en": "Minya El Qamh"},
+        {"ar": "أبو حماد", "en": "Abu Hammad"},
+        {"ar": "أبو كبير", "en": "Abu Kebir"},
+        {"ar": "فاقوس", "en": "Faqous"},
+        {"ar": "ههيا", "en": "Hihya"},
+        {"ar": "كفر صقر", "en": "Kafr Saqr"},
+        {"ar": "ديرب نجم", "en": "Diarb Negm"},
+        {"ar": "الحسينية", "en": "El Husseiniya"},
+        {"ar": "أولاد صقر", "en": "Awlad Saqr"},
+        {"ar": "مشتول السوق", "en": "Mashtool El Souk"},
+        {"ar": "الإبراهيمية", "en": "El Ibrahimiya"},
+        {"ar": "القنايات", "en": "El Qanayat"},
+        {"ar": "صان الحجر", "en": "San El Hagar"}
+      ]
+    },
+    {
+      "id": "gharbia", "ar": "الغربية", "en": "Gharbia",
+      "cities": [
+        {"ar": "طنطا", "en": "Tanta"},
+        {"ar": "المحلة الكبرى", "en": "El Mahalla El Kubra"},
+        {"ar": "كفر الزيات", "en": "Kafr El Zayat"},
+        {"ar": "زفتى", "en": "Zefta"},
+        {"ar": "السنطة", "en": "El Santa"},
+        {"ar": "بسيون", "en": "Basyoun"},
+        {"ar": "سمنود", "en": "Samannoud"},
+        {"ar": "قطور", "en": "Qutour"}
+      ]
+    },
+    {
+      "id": "monufia", "ar": "المنوفية", "en": "Monufia",
+      "cities": [
+        {"ar": "شبين الكوم", "en": "Shibin El Kom"},
+        {"ar": "منوف", "en": "Menouf"},
+        {"ar": "أشمون", "en": "Ashmoun"},
+        {"ar": "الباجور", "en": "El Bagour"},
+        {"ar": "بركة السبع", "en": "Birket El Sab"},
+        {"ar": "تلا", "en": "Tala"},
+        {"ar": "قويسنا", "en": "Quesna"},
+        {"ar": "السادات", "en": "Sadat"},
+        {"ar": "الشهداء", "en": "El Shohada"}
+      ]
+    },
+    {
+      "id": "beheira", "ar": "البحيرة", "en": "Beheira",
+      "cities": [
+        {"ar": "دمنهور", "en": "Damanhur"},
+        {"ar": "كفر الدوار", "en": "Kafr El Dawwar"},
+        {"ar": "رشيد", "en": "Rosetta"},
+        {"ar": "إيتاي البارود", "en": "Itay El Barud"},
+        {"ar": "أبو حمص", "en": "Abu Hummus"},
+        {"ar": "حوش عيسى", "en": "Hosh Essa"},
+        {"ar": "شبراخيت", "en": "Shubrakhit"},
+        {"ar": "الدلنجات", "en": "El Delengat"},
+        {"ar": "إدكو", "en": "Edku"},
+        {"ar": "المحمودية", "en": "El Mahmoudiyah"},
+        {"ar": "الرحمانية", "en": "El Rahmaniya"},
+        {"ar": "أبو المطامير", "en": "Abu El Matamir"},
+        {"ar": "كوم حمادة", "en": "Kom Hamada"},
+        {"ar": "وادي النطرون", "en": "Wadi El Natrun"},
+        {"ar": "بدر", "en": "Badr"},
+        {"ar": "النوبارية", "en": "New Nubariya"}
+      ]
+    },
+    {
+      "id": "kafr-el-sheikh", "ar": "كفر الشيخ", "en": "Kafr El Sheikh",
+      "cities": [
+        {"ar": "كفر الشيخ", "en": "Kafr El Sheikh"},
+        {"ar": "دسوق", "en": "Desouk"},
+        {"ar": "فوه", "en": "Fuwwah"},
+        {"ar": "مطوبس", "en": "Metoubes"},
+        {"ar": "بلطيم", "en": "Baltim"},
+        {"ar": "سيدي سالم", "en": "Sidi Salem"},
+        {"ar": "قلين", "en": "Qallin"},
+        {"ar": "الحامول", "en": "El Hamool"},
+        {"ar": "بيلا", "en": "Biyala"},
+        {"ar": "الرياض", "en": "El Reyad"}
+      ]
+    },
+    {
+      "id": "damietta", "ar": "دمياط", "en": "Damietta",
+      "cities": [
+        {"ar": "دمياط", "en": "Damietta"},
+        {"ar": "رأس البر", "en": "Ras El Bar"},
+        {"ar": "فارسكور", "en": "Faraskur"},
+        {"ar": "كفر سعد", "en": "Kafr Saad"},
+        {"ar": "الزرقا", "en": "El Zarqa"},
+        {"ar": "كفر البطيخ", "en": "Kafr El Battikh"},
+        {"ar": "عزبة البرج", "en": "Ezbet El Borg"},
+        {"ar": "ميت أبو غالب", "en": "Mit Abu Ghaleb"},
+        {"ar": "السرو", "en": "El Sarw"}
+      ]
+    },
+    {
+      "id": "port-said", "ar": "بورسعيد", "en": "Port Said",
+      "cities": [
+        {"ar": "بورسعيد", "en": "Port Said"},
+        {"ar": "بورفؤاد", "en": "Port Fuad"}
+      ]
+    },
+    {
+      "id": "ismailia", "ar": "الإسماعيلية", "en": "Ismailia",
+      "cities": [
+        {"ar": "الإسماعيلية", "en": "Ismailia"},
+        {"ar": "فايد", "en": "Fayed"},
+        {"ar": "القنطرة شرق", "en": "El Qantara East"},
+        {"ar": "القنطرة غرب", "en": "El Qantara West"},
+        {"ar": "التل الكبير", "en": "El Tell El Kebir"},
+        {"ar": "أبو صوير", "en": "Abu Suwir"}
+      ]
+    },
+    {
+      "id": "suez", "ar": "السويس", "en": "Suez",
+      "cities": [
+        {"ar": "السويس", "en": "Suez"},
+        {"ar": "الأربعين", "en": "El Arba'een"},
+        {"ar": "عتاقة", "en": "Ataqah"},
+        {"ar": "الجناين", "en": "El Ganayen"},
+        {"ar": "فيصل", "en": "Faisal"}
+      ]
+    },
+    {
+      "id": "north-sinai", "ar": "شمال سيناء", "en": "North Sinai",
+      "cities": [
+        {"ar": "العريش", "en": "Arish"},
+        {"ar": "بئر العبد", "en": "Bir El Abd"},
+        {"ar": "الشيخ زويد", "en": "Sheikh Zuweid"},
+        {"ar": "رفح", "en": "Rafah"},
+        {"ar": "نخل", "en": "Nakhl"},
+        {"ar": "الحسنة", "en": "El Hasana"}
+      ]
+    },
+    {
+      "id": "south-sinai", "ar": "جنوب سيناء", "en": "South Sinai",
+      "cities": [
+        {"ar": "الطور", "en": "El Tor"},
+        {"ar": "شرم الشيخ", "en": "Sharm El Sheikh"},
+        {"ar": "دهب", "en": "Dahab"},
+        {"ar": "نويبع", "en": "Nuweiba"},
+        {"ar": "سانت كاترين", "en": "Saint Catherine"},
+        {"ar": "أبو رديس", "en": "Abu Redis"},
+        {"ar": "أبو زنيمة", "en": "Abu Zenima"},
+        {"ar": "رأس سدر", "en": "Ras Sedr"}
+      ]
+    },
+    {
+      "id": "red-sea", "ar": "البحر الأحمر", "en": "Red Sea",
+      "cities": [
+        {"ar": "الغردقة", "en": "Hurghada"},
+        {"ar": "سفاجا", "en": "Safaga"},
+        {"ar": "القصير", "en": "El Qoseir"},
+        {"ar": "مرسى علم", "en": "Marsa Alam"},
+        {"ar": "رأس غريب", "en": "Ras Gharib"},
+        {"ar": "شلاتين", "en": "Shalateen"},
+        {"ar": "حلايب", "en": "Halayeb"},
+        {"ar": "الجونة", "en": "El Gouna"}
+      ]
+    },
+    {
+      "id": "fayoum", "ar": "الفيوم", "en": "Fayoum",
+      "cities": [
+        {"ar": "الفيوم", "en": "Fayoum"},
+        {"ar": "سنورس", "en": "Sinnuris"},
+        {"ar": "إطسا", "en": "Itsa"},
+        {"ar": "طامية", "en": "Tamiya"},
+        {"ar": "أبشواي", "en": "Abshway"},
+        {"ar": "يوسف الصديق", "en": "Yousef El Sedeek"}
+      ]
+    },
+    {
+      "id": "beni-suef", "ar": "بني سويف", "en": "Beni Suef",
+      "cities": [
+        {"ar": "بني سويف", "en": "Beni Suef"},
+        {"ar": "الواسطى", "en": "El Wasta"},
+        {"ar": "ناصر", "en": "Nasser"},
+        {"ar": "إهناسيا", "en": "Ihnasya"},
+        {"ar": "ببا", "en": "Biba"},
+        {"ar": "سمسطا", "en": "Sumusta"},
+        {"ar": "الفشن", "en": "El Fashn"}
+      ]
+    },
+    {
+      "id": "minya", "ar": "المنيا", "en": "Minya",
+      "cities": [
+        {"ar": "المنيا", "en": "Minya"},
+        {"ar": "ملوي", "en": "Mallawi"},
+        {"ar": "سمالوط", "en": "Samalut"},
+        {"ar": "بني مزار", "en": "Beni Mazar"},
+        {"ar": "مطاي", "en": "Matai"},
+        {"ar": "أبو قرقاص", "en": "Abu Qirqas"},
+        {"ar": "دير مواس", "en": "Deir Mawas"},
+        {"ar": "العدوة", "en": "El Idwa"},
+        {"ar": "المنيا الجديدة", "en": "New Minya"}
+      ]
+    },
+    {
+      "id": "asyut", "ar": "أسيوط", "en": "Asyut",
+      "cities": [
+        {"ar": "أسيوط", "en": "Asyut"},
+        {"ar": "أبنوب", "en": "Abnoub"},
+        {"ar": "أبو تيج", "en": "Abu Tig"},
+        {"ar": "القوصية", "en": "El Quseyya"},
+        {"ar": "ديروط", "en": "Dairut"},
+        {"ar": "منفلوط", "en": "Manfalut"},
+        {"ar": "ساحل سليم", "en": "Sahel Selim"},
+        {"ar": "البداري", "en": "El Badari"},
+        {"ar": "صدفا", "en": "Sodfa"},
+        {"ar": "الغنايم", "en": "El Ghanayem"},
+        {"ar": "أسيوط الجديدة", "en": "New Asyut"}
+      ]
+    },
+    {
+      "id": "sohag", "ar": "سوهاج", "en": "Sohag",
+      "cities": [
+        {"ar": "سوهاج", "en": "Sohag"},
+        {"ar": "طهطا", "en": "Tahta"},
+        {"ar": "جرجا", "en": "Girga"},
+        {"ar": "البلينا", "en": "El Balyana"},
+        {"ar": "المراغة", "en": "El Maragha"},
+        {"ar": "المنشاة", "en": "El Mansha"},
+        {"ar": "دار السلام", "en": "Dar El Salam"},
+        {"ar": "جهينة", "en": "Jahina"},
+        {"ar": "ساقلته", "en": "Saqultah"},
+        {"ar": "أخميم", "en": "Akhmim"},
+        {"ar": "طما", "en": "Tama"},
+        {"ar": "العسيرات", "en": "El Osayrat"}
+      ]
+    },
+    {
+      "id": "qena", "ar": "قنا", "en": "Qena",
+      "cities": [
+        {"ar": "قنا", "en": "Qena"},
+        {"ar": "نجع حمادي", "en": "Nag Hammadi"},
+        {"ar": "قفط", "en": "Qift"},
+        {"ar": "دشنا", "en": "Dishna"},
+        {"ar": "أبو تشت", "en": "Abu Tesht"},
+        {"ar": "فرشوط", "en": "Farshut"},
+        {"ar": "الوقف", "en": "El Waqf"},
+        {"ar": "قوص", "en": "Qus"},
+        {"ar": "نقادة", "en": "Naqada"}
+      ]
+    },
+    {
+      "id": "luxor", "ar": "الأقصر", "en": "Luxor",
+      "cities": [
+        {"ar": "الأقصر", "en": "Luxor"},
+        {"ar": "أرمنت", "en": "Armant"},
+        {"ar": "إسنا", "en": "Esna"},
+        {"ar": "الطود", "en": "El Toud"},
+        {"ar": "الزينية", "en": "El Ziniya"},
+        {"ar": "البياضية", "en": "El Bayadiya"},
+        {"ar": "القرنة", "en": "El Qurna"}
+      ]
+    },
+    {
+      "id": "aswan", "ar": "أسوان", "en": "Aswan",
+      "cities": [
+        {"ar": "أسوان", "en": "Aswan"},
+        {"ar": "كوم أمبو", "en": "Kom Ombo"},
+        {"ar": "دراو", "en": "Daraw"},
+        {"ar": "إدفو", "en": "Edfu"},
+        {"ar": "نصر النوبة", "en": "Nasr El Nuba"},
+        {"ar": "أبو سمبل", "en": "Abu Simbel"},
+        {"ar": "كلابشة", "en": "Kalabsha"}
+      ]
+    },
+    {
+      "id": "new-valley", "ar": "الوادي الجديد", "en": "New Valley",
+      "cities": [
+        {"ar": "الخارجة", "en": "El Kharga"},
+        {"ar": "الداخلة", "en": "El Dakhla"},
+        {"ar": "الفرافرة", "en": "El Farafra"},
+        {"ar": "باريس", "en": "Paris"}
+      ]
+    },
+    {
+      "id": "matrouh", "ar": "مطروح", "en": "Matrouh",
+      "cities": [
+        {"ar": "مرسى مطروح", "en": "Marsa Matrouh"},
+        {"ar": "العلمين", "en": "El Alamein"},
+        {"ar": "الضبعة", "en": "El Dabaa"},
+        {"ar": "سيدي براني", "en": "Sidi Barrani"},
+        {"ar": "السلوم", "en": "Sallum"},
+        {"ar": "الحمام", "en": "El Hammam"},
+        {"ar": "النجيلة", "en": "El Negaila"},
+        {"ar": "سيوة", "en": "Siwa"},
+        {"ar": "رأس الحكمة", "en": "Ras El Hekma"},
+        {"ar": "فوكة", "en": "Fouka"}
+      ]
+    }
+  ]
+}

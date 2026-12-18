@@ -50,17 +50,51 @@ def wiki(q, language):
     host = lang + '.wikipedia.org'
     data = get('https://' + host + '/w/api.php', {
         'action': 'query', 'generator': 'search', 'gsrsearch': q,
-        'gsrnamespace': 0, 'gsrlimit': 4, 'prop': 'info|extracts', 'inprop': 'url',
+        'gsrnamespace': 0, 'gsrlimit': 4, 'prop': 'info|extracts|pageimages', 'inprop': 'url',
         'exintro': 1, 'explaintext': 1, 'exlimit': 4, 'exchars': 260,
+        'piprop': 'thumbnail', 'pithumbsize': 480, 'pilimit': 4,
         'format': 'json', 'formatversion': 2,
     })
-    return [{'title': clean(p['title']), 'url': p['fullurl'], 'source': 'Wikipedia',
-             'detail': loc(language, 'خلفية عامة، مش مصدر أكاديمي', 'General background, not an academic source'), 'excerpt': clean(p.get('extract'))}
-            for p in sorted(data.get('query', {}).get('pages', []), key=lambda p: p.get('index', 0))
-            if valid_url(p.get('fullurl'), {host})]
+    rows = []
+    for p in sorted(data.get('query', {}).get('pages', []), key=lambda p: p.get('index', 0)):
+        if not valid_url(p.get('fullurl'), {host}):
+            continue
+        thumb = (p.get('thumbnail') or {}).get('source', '')
+        rows.append({'title': clean(p['title']), 'url': p['fullurl'], 'source': 'Wikipedia',
+                     'detail': loc(language, 'خلفية عامة، مش مصدر أكاديمي', 'General background, not an academic source'),
+                     'excerpt': clean(p.get('extract')),
+                     'image': thumb if valid_url(thumb, {'upload.wikimedia.org'}) else ''})
+    return rows
 
 
 ADAPTERS = {'Crossref': crossref, 'Wikipedia': wiki}
+
+
+def commons(q, language='ar', limit=6):
+    """Illustrative images that a public source actually holds, with the page that owns them."""
+    request = Request('https://commons.wikimedia.org/w/api.php?' + urlencode({
+        'action': 'query', 'generator': 'search', 'gsrsearch': q,
+        'gsrnamespace': 6, 'gsrlimit': limit, 'prop': 'imageinfo',
+        'iiprop': 'url|extmetadata|mime', 'iiurlwidth': 520, 'format': 'json', 'formatversion': 2,
+    }), headers={'User-Agent': 'EnactusShoroukResearch/1.0 (student research, interactive requests)',
+                 'Accept': 'application/json'})
+    try:
+        with urlopen(request, timeout=9) as response:
+            data = json.loads(response.read(1_000_000))
+    except Exception:
+        return []
+    rows = []
+    for page in data.get('query', {}).get('pages', [])[:limit]:
+        info = (page.get('imageinfo') or [{}])[0]
+        thumb, page_url = info.get('thumburl', ''), info.get('descriptionurl', '')
+        if info.get('mime', '') not in ('image/jpeg', 'image/png', 'image/webp'):
+            continue
+        if not valid_url(thumb, {'upload.wikimedia.org', 'thumb.wikimedia.org'}) or not valid_url(page_url, {'commons.wikimedia.org'}):
+            continue
+        name = str(page.get('title', '')).split(':', 1)[-1]
+        rows.append({'url': thumb, 'title': name.replace('_', ' ')[:120],
+                     'source_url': page_url, 'credit': 'Wikimedia Commons'})
+    return rows
 
 
 def search(q, language='ar'):

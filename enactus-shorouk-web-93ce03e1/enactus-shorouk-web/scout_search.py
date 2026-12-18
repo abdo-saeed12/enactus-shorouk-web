@@ -2,6 +2,7 @@
 import json
 import os
 from typing import Protocol
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
@@ -10,7 +11,21 @@ class SearchProvider(Protocol):
 
     def free_budget(self) -> int: ...
 
-    def search(self, query: str, *, domains: tuple, exclude: tuple, language: str) -> list: ...
+    def search(self, query: str, *, domains: tuple, exclude: tuple, language: str) -> dict: ...
+
+
+def images(raw):
+    """Keep the image links a provider returned, in either the string or the object shape."""
+    out = []
+    if not isinstance(raw, list):
+        return out
+    for item in raw:
+        if isinstance(item, str):
+            out.append({'url': item, 'title': '', 'source_url': '', 'credit': 'Tavily'})
+        elif isinstance(item, dict) and isinstance(item.get('url'), str):
+            out.append({'url': item['url'], 'title': str(item.get('description') or '')[:200],
+                        'source_url': '', 'credit': 'Tavily'})
+    return out[:10]
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -58,16 +73,23 @@ class TavilySearch:
         payload = {'query':query,'search_depth':'basic','auto_parameters':False,'topic':'general',
                    'language':language,'filter_by_language':False,'max_results':12 if domains else 8,
                    'chunks_per_source':1,'include_answer':False,'include_raw_content':False,
-                   'include_images':False,'safe_search':True}
+                   'include_images':True,'safe_search':True}
         if domains:
             payload.update(include_domains=list(domains),include_domains_mode='restrict')
         if exclude:
             payload['exclude_domains']=list(exclude)
-        output = self._request('/search', payload)
+        try:
+            output = self._request('/search', payload)
+        except HTTPError as error:
+            # An older API build may reject the image option; the text results still matter.
+            if error.code not in (400, 422):
+                raise
+            payload.pop('include_images', None)
+            output = self._request('/search', payload)
         results = output.get('results')
         if not isinstance(results,list):
             raise ValueError('Missing results list')
-        return results[:12]
+        return {'results': results[:12], 'images': images(output.get('images'))}
 
 
 def configured_provider():

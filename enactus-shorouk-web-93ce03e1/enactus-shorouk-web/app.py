@@ -17,7 +17,10 @@ from urllib.parse import urlsplit
 import webbrowser
 
 import ai
+import chat
+import language_detect
 import pipeline
+import places
 import research
 import scout
 import spelling
@@ -27,7 +30,10 @@ from localization import langcode, loc
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / '.enactus'
 ASSETS = {'/': ('index.html', 'text/html'), '/app.css': ('app.css', 'text/css'),
-          '/app.js': ('app.js', 'text/javascript'), '/mark.svg': ('mark.svg', 'image/svg+xml'),
+          '/app.js': ('app.js', 'text/javascript'), '/pdf.js': ('pdf.js', 'text/javascript'),
+          '/places.json': ('places.json', 'application/json'),
+          '/vendor/jspdf.umd.min.js': ('vendor/jspdf.umd.min.js', 'text/javascript'),
+          '/mark.svg': ('mark.svg', 'image/svg+xml'),
           '/favicon.svg': ('favicon.svg', 'image/svg+xml')}
 for asset in ('playfair-display', 'ibm-plex-sans', 'ibm-plex-sans-arabic-400',
               'ibm-plex-sans-arabic-600', 'ibm-plex-sans-arabic-700'):
@@ -131,7 +137,8 @@ class App(ThreadingHTTPServer):
                 for old, _ in sorted(self.jobs.items(), key=lambda kv: kv[1]['expires'])[:-19]:
                     self.jobs.pop(old, None)
             self.jobs[ident] = {'sid': sid, 'mode': mode, 'language': lang, 'status': 'running', 'progress': loc(lang, 'الطلب بدأ…', 'Request started…'),
-                                'corrections': data.get('corrections', []), 'expires': monotonic() + JOB_SECONDS}
+                                'corrections': data.get('corrections', []), 'original_text': data.get('original_text', data['text']),
+                                'expires': monotonic() + JOB_SECONDS}
         Thread(target=self.run, args=(ident, mode, data), daemon=True).start()
         return ident
 
@@ -151,6 +158,8 @@ class App(ThreadingHTTPServer):
                 result = scout.run(data, emit)
             elif mode == 'unit':
                 result = workspace_tools.run(data, emit)
+            elif mode == 'chat':
+                result = chat.run(data, emit)
             else:
                 emit('progress', loc(lang, 'بنحسب الكلمات المشتركة من غير ما نفتح أي جروب…', 'Counting repeated words locally, without opening any group…'))
                 result = pipeline.feedback(data, emit)
@@ -185,7 +194,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('X-Frame-Options', 'DENY')
         self.send_header('Referrer-Policy', 'no-referrer')
-        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         if cookie is not None:
             self.send_header('Set-Cookie', cookie)
         self.end_headers()
@@ -261,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, UnicodeError):
             keys = {}
         self.json(200, {'csrf': token, 'agents': pipeline.AGENTS, 'english_agents': pipeline.ENGLISH_AGENTS, 'keys': keys,
-                        'hosted': self.server.hosted, 'units':workspace_tools.catalog()}, cookie)
+                        'hosted': self.server.hosted, 'areas': chat.catalog(), 'places': places.list_all()}, cookie)
 
     def payload(self):
         if self.headers.get_content_type() != 'application/json' or self.headers.get('Transfer-Encoding'):
@@ -302,6 +311,28 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             self.server.login_lock.release()
 
+    def save_history_entry(self, sid, data):
+        """Save one finished chat turn, only when the operator asks for it."""
+        ident = data.get('id')
+        if not isinstance(ident, str) or not re.fullmatch(r'[A-Za-z0-9_-]{20}', ident):
+            return self.json(400, {'error': self.tr('الطلب مش معروف.', 'Unknown request.')})
+        with self.server.lock:
+            job = self.server.jobs.get(ident)
+            if not job or job.get('sid') != sid:
+                return self.json(404, {'error': self.tr('الطلب مش موجود أو انتهت مدته.', 'The request was not found or has expired.')})
+            if job.get('status') != 'done' or not job.get('result'):
+                return self.json(409, {'error': self.tr('مفيش نتيجة تتحفظ.', 'There is no result to save.')})
+            if any(entry.get('id') == ident for entry in self.server.history):
+                return self.json(200, {'ok': True})
+            entry = {'id': ident, 'mode': job.get('mode'), 'language': job.get('language'),
+                     'at': int(time()), 'text': job.get('original_text', ''),
+                     'corrections': job.get('corrections', []), 'result': job['result']}
+            try:
+                self.server.store_history((self.server.history + [entry])[-25:])
+            except OSError:
+                return self.json(500, {'error': self.tr('مقدرناش نحفظ في السجل.', 'Could not save to history.')})
+        return self.json(200, {'ok': True})
+
     def do_POST(self):
         if not self.check_host():
             return
@@ -334,6 +365,8 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError:
                     return self.json(500, {'error': self.tr('مقدرناش نمسح السجل.', 'Could not clear history.')})
             return self.json(200, {'ok': True})
+        if path == '/api/history/add':
+            return self.save_history_entry(sid, data)
         if path != '/api/jobs':
             return self.json(404, {'error': self.tr('العنوان مش موجود.', 'Address not found.')})
         try:
@@ -346,7 +379,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def validate(data, lang='ar'):
     mode = data.get('mode')
-    bounds = {'team': 4200, 'feedback': 10000, 'research': 180, 'scout': 260, 'unit': 4200}
+    bounds = {'team': 4200, 'feedback': 10000, 'research': 180, 'scout': 260, 'unit': 4200, 'chat': 4200}
     if not isinstance(mode, str) or mode not in bounds:
         raise ValueError(loc(lang, 'اختار نوع الطلب.', 'Choose a request type.'))
     text = data.get('text')
@@ -354,6 +387,29 @@ def validate(data, lang='ar'):
         raise ValueError(loc(lang, f'اكتب من حرفين لحد {bounds[mode]} حرف.', f'Use 2 to {bounds[mode]} characters.'))
     text.encode('utf-8')
     params = {'text': text.strip(), 'language': lang, 'save': data.get('save') is True}
+    if mode == 'chat':
+        area = data.get('area')
+        if not isinstance(area, str) or area not in chat.AREAS:
+            raise ValueError(loc(lang, 'اختار تيم من القايمة.', 'Choose one of the team areas.'))
+        tools = chat.AREAS[area]['tools']
+        demo = data.get('demo') is True
+        tool = 'ask' if demo else (data.get('tool') or tools[0])
+        if not demo and (not isinstance(tool, str) or tool not in tools):
+            raise ValueError(loc(lang, 'اختار أداة من القايمة.', 'Choose one of the tools.'))
+        raw_place = data.get('place')
+        place = places.normalize(raw_place)
+        if raw_place not in (None, '', {}) and place is None:
+            raise ValueError(loc(lang, 'اختار محافظة ومدينة من الليستة، أو سيب المكان فاضي.',
+                                 'Pick a governorate and city from the list, or leave the place empty.'))
+        demo = data.get('demo') is True
+        if tool != 'media' and not demo and data.get('consent') is not True:
+            raise ValueError(loc(lang, 'أكّد إن الطلب من غير بيانات شخصية وإنك موافق يتبعت لمزوّدي البحث والذكاء الاصطناعي.',
+                                 'Confirm the request has no personal details and you agree to send it to the search and AI providers.'))
+        if tool in ('scout', 'validation', 'assessment') and re.search(
+                r'https?://|@|(?:\d[ .+()-]*){7,}', text + ' ' + (place['ar'] if place else ''), re.I):
+            raise ValueError(loc(lang, 'اكتب موضوع عام من غير لينكات أو حسابات أو أرقام شخصية في البحث.',
+                                 'Enter a general topic without links, handles or personal numbers in your search terms.'))
+        params.update(area=area, tool=tool, place=place, demo=demo, save=False)
     if mode == 'team':
         agent, query = data.get('agent', 'auto'), data.get('query', '')
         if not isinstance(agent, str) or (agent != 'auto' and agent not in pipeline.AGENTS):
@@ -396,13 +452,17 @@ def validate(data, lang='ar'):
                                  'Confirm the topic contains no personal or confidential information before searching.'))
         params.update(place=place.strip(),links=links,use_ai=data.get('use_ai') is True,focus=focus,save=False)
     # Keep group comments and the material pasted into the HR feedback tool unchanged.
-    if mode != 'feedback' and not (mode == 'unit' and params.get('tool') == 'feedback'):
+    if mode != 'feedback' and not (mode == 'unit' and params.get('tool') == 'feedback') and not (
+            mode == 'chat' and params.get('tool') == 'feedback'):
         params['original_text'] = params['text']
         params['text'], corrections = spelling.correct(params['text'])
         if mode == 'team' and params.get('query'):
             params['query'], query_hints = spelling.correct(params['query'])
             corrections = (corrections + [item for item in query_hints if item not in corrections])[:10]
         params['corrections'] = corrections
+    # The reply follows the language the operator actually wrote in; Arabic stays the default.
+    if mode == 'chat' and params.get('tool') != 'feedback':
+        params['language'] = language_detect.detect(params['text'], lang)
     return mode, params
 
 

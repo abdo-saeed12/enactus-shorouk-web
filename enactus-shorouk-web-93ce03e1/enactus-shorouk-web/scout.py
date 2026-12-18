@@ -205,12 +205,13 @@ def public_url(url):
 
 def public_web(provider,query,place,target,location):
     groups = {'web': [], 'social': []}; state = {'Public web':'unavailable','Public social':'unavailable'}
+    found_images = []
     try:
         budget = provider.free_budget()
     except Exception:
-        return groups,state
+        return groups,state,found_images
     if budget < 1:
-        return groups,{k:'free_limit' for k in state}
+        return groups,{k:'free_limit' for k in state},found_images
     source_lang='ar' if re.search('[\u0600-\u06ff]',query) else 'en'
     topic=(query+' '+place).strip()
     complaint = ' تجارب سكان وشكاوى أو تقارير عن المشكلة' if source_lang=='ar' else ' public accounts, community complaints or local reports about the issue'
@@ -219,14 +220,17 @@ def public_web(provider,query,place,target,location):
             state[name]='free_limit'; continue
         try:
             restricted=tuple(PLATFORMS.values())
-            rows=provider.search(topic+complaint,domains=restricted if category=='social' else (),
-                                 exclude=restricted if category=='web' else (),language=source_lang)
+            found=provider.search(topic+complaint,domains=restricted if category=='social' else (),
+                                  exclude=restricted if category=='web' else (),language=source_lang)
         except HTTPError as error:
             if error.code in (401,402,403,429,432,433,503): break
             continue
         except Exception:
             continue
-        for row in rows:
+        rows = found.get('results') if isinstance(found, dict) else []
+        if isinstance(found, dict):
+            found_images.extend(found.get('images') or [])
+        for row in rows or []:
             if not isinstance(row,dict) or not isinstance(row.get('url'),str):
                 continue
             excerpt=display_excerpt(row.get('content'))
@@ -248,7 +252,7 @@ def public_web(provider,query,place,target,location):
                     groups['web'].append({'title':title,'url':url,'detail':host,'source':host,
                                           'index':provider.name,'date':'','excerpt':excerpt,'meta':meta})
         state[name]='ok' if groups[category] else 'empty'
-    return groups,state
+    return groups,state,found_images
 
 
 def safe_rows(rows, groups, lang):
@@ -331,7 +335,11 @@ def run(data, emit):
                 coverage[name] = {'status':'ok' if n else 'empty', 'count':n}
             except Exception:  # An upstream shape or network change must not discard other sources.
                 coverage[name] = {'status':'unavailable','count':0}
-        extra, state = optional.result() if optional else ({'web': [],'social': []}, {'Public web': 'not_configured','Public social': 'not_configured'})
+        if optional:
+            extra, state, found_images = optional.result()
+        else:
+            extra, state, found_images = ({'web': [],'social': []},
+                                          {'Public web': 'not_configured','Public social': 'not_configured'}, [])
         for category, key in [('web','Public web'),('social','Public social')]:
             for row in extra[category]:
                 url_key = row['url'].rstrip('/')
@@ -396,4 +404,6 @@ def run(data, emit):
                 else: notes.append(loc(lang,'رد الـ AI مكنش مرتبط بالأدلة بالشكل المطلوب. عرضنا تقييم أساسي.','The AI output did not meet the citation rules. Showing the basic assessment.'))
             except Exception:  # Model failures must leave the sources and basic assessment usable.
                 notes.append(loc(lang,'ملخص Gemini مش متاح دلوقتي. لينكات البحث والتقييم الأساسي موجودين.','Gemini is unavailable. The source links and basic assessment are still available.'))
-    return {'groups':public,'coverage':coverage,'searches':searches,'manual_search':manual_search,'assessment':assessment,'method':method,'notes':notes,'focus':focus}
+    return {'groups':public,'coverage':coverage,'searches':searches,'manual_search':manual_search,'assessment':assessment,'method':method,'notes':notes,'focus':focus,
+            'images':[{'url':url,'title':title,'source_url':'','credit':'Tavily'}
+                      for url,title in dict.fromkeys((im['url'], im['title']) for im in found_images)][:8]}

@@ -9,24 +9,28 @@ from localization import loc
 
 UNITS = {
     'branding': ('branding', {
+        'ask': ('سؤال للتيم','Ask the team','Answer the operator request in your role. Be specific and practical, mark what still needs confirmation, and never invent facts, numbers, names or commitments.'),
         'campaign': ('أفكار حملات','Campaign ideas','Give three distinct campaign ideas, each with audience, objective, concept, and one testable success metric.'),
         'design': ('ملخص تصميم','Design brief','Make an actionable design brief: format, hierarchy, palette per brand guide, deliverables, and accessibility.'),
         'copy': ('توجيه بصري وكتابة','Visual direction and copy','Give a visual concept and draft copy. State which facts still need confirmation.'),
         'calendar': ('تقويم محتوى','Content calendar','Draft a content calendar with format, idea, owner role, and status. Mark unknown dates as to be confirmed.'),
     }),
     'prfr': ('partners', {
+        'ask': ('سؤال للتيم','Ask the team','Answer the operator request in your role. Be specific and practical, mark what still needs confirmation, and never invent facts, numbers, names or commitments.'),
         'press': ('بيان صحفي','Press release','Draft a press release. Use placeholders for missing quotes, spokesperson names, dates, and evidence.'),
         'sponsor': ('إيميل أو عرض للرعاة','Sponsor or partner pitch','Draft a short introduction, value proposition, and a clear optional next step. Do not promise funding, benefits, or an agreement.'),
         'event': ('إعلان حدث','Event announcement','Draft an announcement with facts and missing logistics clearly separated. Do not publish.'),
         'media': ('بحث عن جهات إعلامية','Media outlet research','Locate official public media contact pages; do not guess names or contact information.'),
     }),
     'presentation': ('presentation', {
+        'ask': ('سؤال للتيم','Ask the team','Answer the operator request in your role. Be specific and practical, mark what still needs confirmation, and never invent facts, numbers, names or commitments.'),
         'outline': ('أوتلاين للسلايدز','Slide outline','Propose a slide-by-slide outline with one idea per slide, evidence needed, and next action.'),
         'story': ('تسلسل القصة','Story flow','Create a clear narrative from problem and evidence to action. Do not invent project impact.'),
         'notes': ('ملاحظات المتحدث','Speaker notes','Write spoken notes, handoffs, pacing and checkpoints based on the provided presentation brief.'),
         'layout': ('هيكل بصري','Visual structure','Suggest slide visual hierarchy, chart types and ways to make the deck readable. Flag missing data.'),
     }),
     'hr': ('hr', {
+        'ask': ('سؤال للتيم','Ask the team','Answer the operator request in your role. Be specific and practical, mark what still needs confirmation, and never invent facts, numbers, names or commitments.'),
         'interview': ('أسئلة انترفيو','Interview questions','Give consistent job-relevant questions, anchors for scoring, and avoid sensitive inferred traits.'),
         'rubric': ('روبريك تقييم','Evaluation rubric','Build criteria and rating anchors grounded in the team rubric. Missing evidence is not a negative score. Human review only.'),
         'roles': ('وصف أدوار','Role descriptions','Draft role purpose, responsibilities, time expectations only when supplied, and selection process placeholders.'),

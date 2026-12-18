@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-
-<html dir="rtl" lang="ar-EG">
+<html dir="rtl" lang="ar">
 <head>
-<meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/>
-<meta content="noindex,nofollow" name="robots"/><meta content="#7A0F0E" name="theme-color"/>
-<title data-en="Enactus Shorouk | Team workspace">Enactus Shorouk | مساحة شغل الفريق</title>
-<link href="/favicon.svg" rel="icon" type="image/svg+xml"/><link href="/app.css?v=1.5" rel="stylesheet"/>
-<script defer="" src="/app.js?v=1.5.1"></script>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="no-referrer" name="referrer"/>
+<title>Enactus Shorouk · مساحة العمل</title>
+<link href="/favicon.svg" rel="icon" type="image/svg+xml"/>
+<link href="/app.css" rel="stylesheet"/>
 </head>
 <body>
 <section class="login-view" id="loginView">
@@ -17,98 +17,31 @@
 </div>
 <div class="login-floor"><span><span data-en="Shorouk Academy">أكاديمية الشروق</span></span><span dir="ltr">SEASON 2027</span></div>
 </section>
+
 <div class="layout" hidden="" id="appView">
 <aside class="sidebar">
 <div class="brand" dir="ltr"><img alt="Enactus Shorouk Academy" height="58" src="/mark.svg?v=1.2" width="142"/></div>
-<p class="side-caption"><span data-en="Workspace">مساحة الشغل</span></p>
-<nav aria-label="أقسام التطبيق" data-en-aria-label="App sections" id="nav"><button aria-current="page" data-panel="team" type="button"><span aria-hidden="true" class="nav-icon">01</span> <span data-en="Home">الرئيسية</span></button><button data-panel="scout" type="button"><span aria-hidden="true" class="nav-icon">02</span> <span data-en="Project Management">إدارة المشاريع</span></button><button data-panel="branding" type="button"><span aria-hidden="true" class="nav-icon">03</span> <span data-en="Branding">البراندينج</span></button><button data-panel="prfr" type="button"><span aria-hidden="true" class="nav-icon">04</span> <span data-en="PR &amp; FR">العلاقات العامة والتمويل</span></button><button data-panel="presentation" type="button"><span aria-hidden="true" class="nav-icon">05</span> <span data-en="Presentation">العروض</span></button><button data-panel="hr" type="button"><span aria-hidden="true" class="nav-icon">06</span> <span data-en="HR">الموارد البشرية</span></button><button data-panel="history" type="button"><span aria-hidden="true" class="nav-icon">07</span> <span data-en="History">السجل</span></button></nav>
+<nav aria-label="أقسام التطبيق" data-en-aria-label="App sections" id="nav"><button aria-current="page" data-panel="home" type="button"><span aria-hidden="true" class="nav-icon">01</span> <span data-en="Home">الرئيسية</span></button><button data-panel="projects" type="button"><span aria-hidden="true" class="nav-icon">02</span> <span data-en="Project Management">إدارة المشاريع</span></button><button data-panel="branding" type="button"><span aria-hidden="true" class="nav-icon">03</span> <span data-en="Branding">البراندينج</span></button><button data-panel="prfr" type="button"><span aria-hidden="true" class="nav-icon">04</span> <span data-en="PR &amp; FR">العلاقات العامة والتمويل</span></button><button data-panel="presentation" type="button"><span aria-hidden="true" class="nav-icon">05</span> <span data-en="Presentation">العروض</span></button><button data-panel="hr" type="button"><span aria-hidden="true" class="nav-icon">06</span> <span data-en="HR">الموارد البشرية</span></button><button data-panel="history" type="button"><span aria-hidden="true" class="nav-icon">07</span> <span data-en="History">السجل</span></button></nav>
 <div class="side-foot"><p><span class="side-dot"></span><span id="hostLabel"><span data-en="On your device">على جهازك</span></span></p><button class="quiet" id="logout" type="button"><span data-en="Sign out">تسجيل خروج</span> <span aria-hidden="true">↗</span></button></div>
 </aside>
+
 <main class="main-content" id="main">
 <header class="masthead"><div>Enactus <span class="slash">/</span> <span data-en="Shorouk Academy">أكاديمية الشروق</span></div><div class="mast-actions"><span class="season" dir="ltr">SEASON 2027</span><div id="appLanguageSlot"></div></div></header>
-<section class="panel chat-panel home-chat" id="teamPanel">
-<div aria-hidden="true" class="chat-atmosphere"><i></i><i></i><i></i></div>
-<div class="chat-stage">
-<header class="chat-intro"><p class="chat-kicker"><span aria-hidden="true" class="chat-star">✦</span> <span data-en="ENACTUS / SEASON 2027">إناكتس / موسم ٢٠٢٧</span></p>
-<h1><span data-en="What are we working on today?">هنشتغل على إيه النهارده؟</span></h1>
-<p data-en="Ask the coordinator or choose who should work on your request.">اسأل المدير أو اختار التخصص اللي يناسب طلبك.</p>
-</header>
-<div class="chat-content" hidden="" id="teamConversation">
-<div class="chat-thread" id="teamThread"></div><div class="chat-prompt" dir="auto" hidden="" id="teamPrompt"></div>
-<div class="results chat-output" hidden="" id="teamOutput"></div>
-</div>
-<form class="chat-composer" id="teamForm">
-<div class="compose-title"><label data-en="Message the team" for="teamText">ابعت طلب للفريق</label><span class="badge" id="keySummary"></span></div>
-<textarea data-en-placeholder="Example: Plan a campaign to cut food waste" dir="auto" id="teamText" maxlength="4200" minlength="2" placeholder="مثال: اعمل خطة حملة لتقليل هدر الأكل" required="" rows="3"></textarea>
-<details class="chat-settings"><summary><span data-en="Options">الإعدادات</span></summary>
-<div class="fields"><div><label data-en="Who should work on it?" for="agent">مين يشتغل عليه؟</label><select id="agent"><option data-en="Let the coordinator assign it" value="auto">المدير يوزّع الشغل</option></select></div>
-<div><label for="teamQuery"><span data-en="Research keywords">كلمات بحث</span> <small data-en="Optional">اختياري</small></label><input data-en-placeholder="Example: food waste Cairo" dir="auto" id="teamQuery" maxlength="180" placeholder="مثال: food waste Cairo" type="search"/></div></div>
-<label class="check"><input id="demo" type="checkbox"/><span data-en="Try an offline demo without keys">جرّب مثال ثابت من غير مفاتيح</span></label>
-<label class="check"><input id="saveTeam" type="checkbox"/><span data-en="Save the request and result to history">احفظ الطلب والنتيجة في السجل</span></label>
-<aside class="privacy-note" role="note"><strong data-en="Gemini free-tier privacy">خصوصية Gemini المجاني</strong><p data-en="Do not send personal, sensitive or confidential information. Google may use submitted content to improve its products, and human reviewers may read it.">متحطّش بيانات شخصية أو حساسة أو سرية. Google ممكن تستخدم المحتوى لتحسين منتجاتها، ومراجعين بشريين ممكن يقرؤوه.</p><a data-en="Gemini terms" href="https://ai.google.dev/gemini-api/terms" rel="noopener noreferrer" target="_blank">شروط Gemini</a></aside>
-</details>
-<div class="chat-send-row"><label class="check" id="teamConsentLabel"><input id="teamConsent" type="checkbox"/><span data-en="No private information. I agree to send this request to AI providers.">شلت البيانات الخاصة وموافق أبعت الطلب لمزوّدي الـ AI.</span></label>
-<button class="primary chat-send" type="submit"><span data-en="Send">إرسال</span><span aria-hidden="true" class="action-arrow">←</span></button></div>
-<p class="status" id="teamState" role="status"></p>
-</form>
-<div aria-label="أدوات تانية" class="chat-tools" data-en-aria-label="Other tools">
-<button class="tool-chip" data-open-panel="scout" type="button"><span aria-hidden="true">✦</span> <span data-en="Project Management">إدارة المشاريع</span></button>
-<button class="tool-chip" data-open-panel="research" type="button"><span data-en="Research">بحث ومراجع</span></button>
-<button class="tool-chip" data-open-panel="feedback" type="button"><span data-en="Group feedback">كلام من الجروبات</span></button>
-<button class="tool-chip" data-new-chat="team" hidden="" type="button"><span data-en="New chat">شات جديد</span></button>
-</div>
-<p class="chat-hint" data-en="Each message runs as a separate request. To keep a result, choose Save to history in Options.">كل رسالة بتشتغل كطلب مستقل. لو عايز تحتفظ بنتيجة، اختار الحفظ في السجل من الإعدادات.</p>
-</div>
-</section>
-<section class="panel" hidden="" id="researchPanel">
-<button class="tool-chip panel-back" data-back-panel="" type="button"><span data-en="Back to area">رجوع للقسم</span></button><header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="02 / Research">٠٢ / بحث ومراجع</span></p><h1><span data-en="Start with sources.">ابدأ بالمصادر.</span></h1><p><span data-en="Find academic papers in">ابحث عن ورق علمي في</span> <bdi>Crossref</bdi> <span data-en="and general background in">وخلفية عامة في</span> <bdi>Wikipedia</bdi><span data-en=". Results link to real sources, but do not review the full paper.">. النتائج فيها روابط فعلية، بس مش مراجعة لنص البحث الكامل.</span></p></div></header>
-<section class="card standalone"><h2><span data-en="New search">بحث جديد</span></h2><form id="researchForm"><label for="researchText"><span data-en="Public search terms">كلمات البحث العامة</span></label><input data-en-placeholder="Example: food waste in Egyptian universities" dir="auto" id="researchText" maxlength="180" minlength="2" placeholder="مثال: food waste in Egyptian universities" required="" type="search"/><p class="hint"><span data-en="Try English keywords for more academic results. Search terms are sent to both sources. Do not include names or private information.">جرّب كلمات إنجليزي لو عايز نتائج أكاديمية أكتر. الكلمات بتتبعت للمصدرين، متكتبش أسماء ناس أو بيانات خاصة.</span></p><label class="check"><input id="saveResearch" type="checkbox"/> <span data-en="Save the search and results to history">احفظ البحث والنتيجة في السجل</span></label><button class="primary" type="submit"><span data-en="Find sources">دور على مراجع</span> <span aria-hidden="true" class="action-arrow">←</span></button><p class="status" id="researchState" role="status"></p></form></section>
-<div class="results" hidden="" id="researchOutput"></div>
-</section>
-<section class="panel chat-panel project-chat" hidden="" id="scoutPanel"><div aria-hidden="true" class="chat-atmosphere"><i></i><i></i><i></i></div><div class="chat-stage"><header class="chat-intro project-intro"><p class="chat-kicker"><span data-en="TEAM WORKSPACE">مساحة التيم</span></p><h1><span data-en="Project Management">إدارة المشاريع</span></h1><p><span data-en="Choose a tool and ask directly in the chat.">اختار أداة واسأل مباشرة في الشات.</span></p></header><div class="chat-content" hidden="" id="scoutConversation"><div class="chat-thread" id="scoutThread"></div><div class="chat-prompt" dir="auto" hidden="" id="scoutPrompt"></div><div class="results chat-output" hidden="" id="scoutOutput"></div></div><form class="chat-composer project-composer" id="scoutForm"><div class="project-choice"><label for="projectTool"><span data-en="Project tool">أداة المشروع</span></label><select id="projectTool"><option data-en="Project Scout" value="scout">استكشاف المشاريع</option><option data-en="Project Research" value="research">بحث المشروع</option><option data-en="Problem Validation" value="validation">التحقق من المشكلة</option><option data-en="Needs Assessment" value="assessment">تقييم الاحتياج</option></select><p class="chat-hint" id="projectToolHint"></p></div>
-<label for="scoutText"><span data-en="Idea or problem">الفكرة أو المشكلة</span></label>
-<p class="project-lookup-notice" hidden="" id="projectResearchNotice"><span data-en="This tool uses keyless academic search. Results are sources to review, not verified findings.">الأداة دي بتبحث في مراجع من غير مفاتيح. النتايج مصادر تراجعها، مش استنتاجات مؤكدة.</span></p><textarea data-en-placeholder="Example: recurring water outages or a water leak detector" dir="auto" id="scoutText" maxlength="260" minlength="2" placeholder="مثال: انقطاع المياه المتكرر أو جهاز لاكتشاف التسريب" required="" rows="3"></textarea>
-<details class="chat-settings"><summary><span data-en="Search options">خيارات البحث</span></summary><div class="scout-options">
-<div><label for="scoutPlace"><span data-en="City or country">المدينة أو البلد</span> <small data-en="Optional">اختياري</small></label>
-<input data-en-placeholder="Example: Cairo" dir="auto" id="scoutPlace" maxlength="80" placeholder="مثال: القاهرة"/></div>
-<aside class="scout-scope" role="note"><strong data-en="What counts as evidence?">إيه اللي يعتبر دليل؟</strong><p data-en="A patent is prior art, not demand. A search snippet is a lead, not a verified complaint. This tool does not open private groups.">البراءة بتوضح فكرة سابقة، مش حجم الاحتياج. نتيجة البحث دليل مبدئي، مش شكوى مؤكدة. مفيش دخول لجروبات خاصة.</p></aside>
-</div><details class="detail scout-manual">
-<summary data-en="Add public post links you already found (optional)">ضيف لينكات بوستات عامة لقيتها بنفسك (اختياري)</summary>
-<label for="scoutLinks"><span data-en="Direct Facebook, Instagram or Reddit links, one per line, up to five">لينكات مباشرة من Facebook أو Instagram أو Reddit، كل لينك في سطر، بحد أقصى ٥</span></label>
-<textarea dir="ltr" id="scoutLinks" maxlength="8000" rows="2"></textarea>
-</details><aside class="privacy-note" role="note"><strong data-en="Use only a general research topic">اكتب موضوع عام بس</strong>
-<p data-en="Search terms go to public search providers. When Tavily is configured, this request can use up to 2 included credits. Keep pay-as-you-go switched off. If you opt into AI, Gemini gets your prompt and search signals, not source snippets or URLs. Do not enter personal, sensitive or confidential information.">كلمات البحث بتروح لمزوّدي البحث. لو Tavily متضبط، الطلب ده ممكن يستخدم لحد ٢ كريدت من الخطة المجانية. خلّي الدفع حسب الاستخدام مقفول. لو شغّلت AI، Gemini بيشوف طلبك وإشارات البحث، مش مقتطفات ولا لينكات المصادر. متحطّش بيانات شخصية أو حساسة أو سرية.</p>
-<a data-en="Gemini terms" href="https://ai.google.dev/gemini-api/terms" rel="noopener noreferrer" target="_blank">شروط Gemini</a>
-</aside><label class="check" id="projectAILabel"><input checked="" id="scoutAI" type="checkbox"/><span data-en="Use Gemini for a source-linked assessment (falls back if unavailable)">استخدم Gemini عشان يكتب تقييم بمصادر، ولو مش متاح نعرض تقييم أساسي</span></label></details>
-<div class="check-group">
-<div class="chat-send-row"><label class="check"><input id="scoutConsent" required="" type="checkbox"/><span data-en="I removed private details and agree to send this topic to the search providers and, if selected, Gemini, and to use up to 2 included Tavily credits when available.">شلت البيانات الخاصة وموافق إن الموضوع يروح لمزوّدي البحث، ولـ Gemini لو اخترته، وإن البحث يستخدم لحد ٢ كريدت مجاني من Tavily لو متاح.</span></label><button class="primary chat-send" type="submit"><span data-en="Send">إرسال</span> <span aria-hidden="true" class="action-arrow">←</span></button></div></div>
-<p class="status" id="scoutState" role="status"></p>
-</form><div class="chat-tools"><button class="tool-chip" data-open-panel="research" type="button"><span data-en="Research">بحث ومراجع</span></button><button class="tool-chip" data-open-panel="feedback" type="button"><span data-en="Group feedback">كلام من الجروبات</span></button><button class="tool-chip" data-new-chat="scout" hidden="" type="button"><span data-en="New chat">شات جديد</span></button></div></div></section><section class="panel" hidden="" id="feedbackPanel">
-<button class="tool-chip panel-back" data-back-panel="" type="button"><span data-en="Back to area">رجوع للقسم</span></button><header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="04 / Group feedback">٠٤ / كلام من الجروبات</span></p><h1><span data-en="Listen before choosing a solution.">اسمع قبل ما تختار الحل.</span></h1><p><span data-en="Find recurring concerns in sample comments. This is not a survey and does not show how common the problem is in the wider community.">لخّص اللي بيتكرر في عينة تعليقات. ده مش استطلاع رأي ومش دليل على حجم المشكلة في المجتمع.</span></p></div></header>
-<section class="card standalone"><h2><span data-en="Analyze comments">حلّل التعليقات</span></h2><form id="feedbackForm"><label for="feedbackText"><span data-en="One comment per line">كل تعليق في سطر</span></label><textarea data-en-placeholder="Example: There is no nearby drop-off point for plastic.
-Plastic gets mixed with other trash.
-We would use a nearby drop-off point." dir="auto" id="feedbackText" maxlength="10000" minlength="2" placeholder="مثال: مفيش مكان قريب لتسليم البلاستيك.
-البلاستيك بيتجمع مع باقي الزبالة.
-لو فيه مكان تسليم قريب هنستخدمه." required="" rows="8"></textarea><p class="hint"><span data-en="Paste only comments you have permission to use, with names, links and phone numbers removed. The app does not access Facebook or save the text to history.">الصق بس الكلام اللي من حقك تستخدمه، وشيل الأسامي واللينكات والأرقام. مفيش دخول على فيسبوك، والنص مش بيتسجل في السجل.</span></p><aside class="privacy-note" role="note"><strong data-en="Gemini free-tier privacy">خصوصية Gemini المجاني</strong><p><span data-en="Never send personal, sensitive or confidential information. Google may use submitted content to improve its products, and human reviewers may read it.">متحطّش بيانات شخصية أو حساسة أو سرّية. Google ممكن تستخدم المحتوى لتحسين منتجاتها، ومراجعين بشريين ممكن يقرؤوه.</span></p><a data-en="Gemini terms" href="https://ai.google.dev/gemini-api/terms" rel="noopener noreferrer" target="_blank">شروط Gemini</a><p class="local-privacy" data-en="Basic analysis does not send text to Gemini. If you opened a hosted link, the text still goes to the app server. Use the laptop version for local-only processing.">التحليل الأساسي مبيبعتش الكلام لـ Gemini. لو فاتح لينك استضافة، النص بيوصل لسيرفر التطبيق. للمعالجة على جهازك بس، استخدم نسخة اللابتوب.</p></aside><div class="check-group"><label class="check"><input id="feedbackAI" type="checkbox"/><span class="check-copy"> <span data-en="Add a needs summary and field interview questions with">ضيف تلخيص للاحتياجات وأسئلة ميدانية مع</span> <bdi>Gemini</bdi></span></label><label class="check" hidden="" id="feedbackConsentLabel"><input id="feedbackConsent" type="checkbox"/><span class="check-copy"> <span data-en="I removed personal information and agree to send the text to">شلت البيانات الشخصية وموافق إن النص يروح لـ</span> <bdi>Gemini</bdi></span></label></div><button class="primary" type="submit"><span data-en="Analyze the sample">حلّل العينة</span> <span aria-hidden="true" class="action-arrow">←</span></button><p class="status" id="feedbackState" role="status"></p></form></section>
-<div class="results" hidden="" id="feedbackOutput"></div>
-</section>
-<section class="panel" hidden="" id="brandingPanel"><header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="TEAM WORKSPACE">مساحة التيم</span></p><h1><span data-en="Branding">البراندينج</span></h1></div></header><div id="brandingSlot"></div></section><section class="panel" hidden="" id="prfrPanel"><header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="TEAM WORKSPACE">مساحة التيم</span></p><h1><span data-en="PR &amp; FR">العلاقات العامة والتمويل</span></h1></div></header><div id="prfrSlot"></div></section><section class="panel" hidden="" id="presentationPanel"><header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="TEAM WORKSPACE">مساحة التيم</span></p><h1><span data-en="Presentation">العروض</span></h1></div></header><div id="presentationSlot"></div></section><section class="panel" hidden="" id="hrPanel"><header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="TEAM WORKSPACE">مساحة التيم</span></p><h1><span data-en="HR">الموارد البشرية</span></h1></div></header><div id="hrSlot"></div></section><section class="panel" hidden="" id="historyPanel">
-<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="05 / History">٠٥ / السجل</span></p><h1><span data-en="Pick up where you left off.">ارجع للشغل اللي فات.</span></h1><p><span data-en="Your last 25 saved requests or searches. Group feedback is not saved here.">آخر ٢٥ طلب أو بحث اخترت تحفظهم. تحليل التعليقات مش بيتحفظ هنا.</span></p></div></header>
+
+<div id="chatHost"></div>
+
+<section class="panel" hidden="" id="historyPanel">
+<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="07 / History">٠٧ / السجل</span></p><h1><span data-en="Pick up where you left off.">ارجع للشغل اللي فات.</span></h1><p><span data-en="The last 25 chat turns you chose to save. Nothing is saved unless you ask for it.">آخر ٢٥ رد اخترت تحفظهم. مفيش حاجة بتتحفظ من غير ما تطلبها.</span></p></div></header>
 <section class="card standalone"><div class="card-head"><div><h2><span data-en="Saved work">الطلبات المحفوظة</span></h2><p class="hint" id="historyMode"></p></div><button class="secondary" id="clearHistory" type="button"><span data-en="Clear history">امسح السجل</span></button></div><p class="status" id="historyState" role="status"></p><div id="historyList"></div></section>
 </section>
-<div class="card standalone unit-desk" hidden="" id="unitDesk">
-<h2><span data-en="Team tools">أدوات التيم</span></h2>
-<div aria-label="أدوات التيم" class="workspace-chips" data-en-aria-label="Team tools" id="unitChips"></div>
-<form class="chat-composer" id="unitForm">
-<label data-en="What do you need?" for="unitText">محتاج إيه؟</label>
-<textarea data-en-placeholder="Describe your request without private information." dir="auto" id="unitText" maxlength="4200" minlength="2" placeholder="اكتب طلبك من غير بيانات خاصة." required="" rows="3"></textarea>
-<p class="hint" id="unitHint"></p>
-<div class="chat-send-row"><label class="check" id="unitConsentLabel"><input id="unitConsent" type="checkbox"/><span data-en="No private information. I agree to send this request to the selected search or AI provider.">شلت البيانات الخاصة وموافق إن الطلب يروح لمزوّد البحث أو الـ AI المختار.</span></label>
-<button class="primary chat-send" type="submit"><span data-en="Send">إرسال</span><span aria-hidden="true" class="action-arrow">←</span></button></div>
-<p class="status" id="unitState" role="status"></p>
-</form>
-<div class="results" hidden="" id="unitOutput"></div>
-</div><footer class="page-footer"><span><span data-en="Internal team workspace">مساحة داخلية للفريق</span></span><span dir="ltr">ENACTUS SHOROUK / v1.5.1</span></footer>
+
+<footer class="page-footer"><span><span data-en="Private drafts. Nothing is published or sent for you.">مسودات خاصة. مفيش حاجة بتتنشر أو بتتبعت بدالك.</span></span><span dir="ltr">SEASON 2027</span></footer>
 </main>
 </div>
-</body></html>
+
+<div aria-hidden="true" id="printDoc" hidden=""></div>
+<script src="/vendor/jspdf.umd.min.js"></script>
+<script src="/pdf.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
