@@ -228,6 +228,7 @@
   /* ---------- slide types ---------- */
   function coverSlide() {
     newSlide();
+    accentBar();
     ctx.fillStyle = pal.accent;
     ctx.fillRect(0, 0, W, 16);
     ctx.fillStyle = pal.gold;
@@ -294,12 +295,17 @@
       const order = rtl ? items.length - 1 - i : i;
       const x = M + order * (width + gap);
       roundRect(x, y, width, height, 28, pal.soft);
-      ctx.fillStyle = pal.gold;
-      ctx.fillRect(x, y, width, 8);
-      if (item.icon) icon(item.icon, x + width - 96, y + 104, 86, pal.accent);
-      text(String(item.value), x + 46, y + height * 0.58, {size: 136, weight: 700, color: pal.accent, align: 'left'});
-      paragraph(item.label, x + 46, y + height - 62, width - 92,
-        {size: 30, weight: 600, color: INK, leading: 1.3});
+      roundRect(x, y, width, 22, [28, 28, 0, 0], pal.gold);
+      const pad = 44;
+      if (item.icon) icon(item.icon, rtl ? x + 80 : x + width - 80, y + 108, 78, pal.accent);
+      text(String(item.value), rtl ? x + width - pad : x + pad, y + height * 0.6,
+        {size: 132, weight: 700, color: pal.accent, align: rtl ? 'right' : 'left'});
+      const labelLines = wrap(item.label, 30, 600, width - pad * 2);
+      const lineHeight = 30 * 1.34;
+      const lastBaseline = y + height - 34;
+      labelLines.forEach((line, li) => text(line, rtl ? x + width - pad : x + pad,
+        lastBaseline - (labelLines.length - 1 - li) * lineHeight,
+        {size: 30, weight: 600, color: INK, align: rtl ? 'right' : 'left'}));
     });
   }
 
@@ -411,74 +417,84 @@
     if (!bullets.length) return false;
     const fromPrompt = !turn.tool;
     const title = turn.tool || clip(turn.prompt, 52) || `${t.section} ${index + 1}`;
-    const bodyWidth = W * 0.64;
-    const headSize = 30, bodySize = 26, leading = 1.5;
-    const blocks = bullets.map(item => ({
-      head: item.head,
-      body: item.body,
-      height: (item.head ? headSize * 1.7 : 0) + (item.body ? measure(item.body, bodySize, 400, bodyWidth, leading) + 22 : 0),
-    }));
+    const bodyWidth = W * 0.66;
+    const leading = 1.5;
+    // type ladder: the biggest size that still fits is the one drawn, so no slide stays half empty
+    const LADDER = [[24, 20], [26, 22], [30, 26], [34, 30], [38, 34], [42, 38], [46, 42], [50, 46], [54, 50]];
+    const heightsAt = (blocks, headSize, bodySize) => blocks.map(item => (item.head ? headSize * 1.7 : 0)
+      + (item.body ? measure(item.body, bodySize, 400, bodyWidth, leading) + 26 : 0));
 
-    // measure the real content height of the first slide, then balance the pages
-    newSlide();
-    const titleH = wrap(title, 58, 700, W * 0.7).length * 58 * 1.16;
     const showPrompt = Boolean(turn.prompt) && !fromPrompt;
-    const promptH = showPrompt ? measure(turn.prompt, 24, 400, W * 0.62, 1.45) + 40 : 0;
-    const contentTop = 240 + titleH + 16 + promptH;
-    const capacityFirst = BODY_BOTTOM - 150 - contentTop;
-    const capacityRest = BODY_BOTTOM - 190;
-    slides.pop();
+    const promptH = showPrompt ? measure(turn.prompt, 24, 400, W * 0.62, 1.45) + 26 : 0;
+    const titleH = wrap(title, 58, 700, W * 0.72).length * 58 * 1.16;
+    const firstTop = 240 + titleH + 16 + promptH;
+    const contTop = 240 + 40 * 1.16 + 24;
+    const chipsH = turn.citations && turn.citations.length ? 118 : 0;
+    const baseHeights = heightsAt(bullets, LADDER[0][0], LADDER[0][1]);
 
-    // one idea per slide where possible, two at most
+    // pack by measured height instead of a fixed count, so a short section stays on one slide
     const groups = [];
     let current = [];
     let used = 0;
-    for (const block of blocks) {
-      const capacity = groups.length ? capacityRest : capacityFirst;
-      if (current.length && (current.length >= 2 || used + block.height > capacity)) {
+    bullets.forEach((bullet, i) => {
+      const capacity = groups.length ? BODY_BOTTOM - contTop : BODY_BOTTOM - firstTop - chipsH;
+      if (current.length && used + baseHeights[i] > capacity) {
         groups.push(current);
         current = [];
         used = 0;
       }
-      current.push(block);
-      used += block.height;
-    }
-    groups.push(current);
+      current.push(bullet);
+      used += baseHeights[i];
+    });
+    if (current.length) groups.push(current);
 
     groups.forEach((group, gi) => {
       newSlide();
       accentBar();
-      text(`${t.section} ${index + 1}${gi ? ' · ' + t.cont : ''}`, anchor(), 132,
+      text(`${t.section} ${index + 1}${gi ? ' \u00b7 ' + t.cont : ''}`, anchor(), 132,
         {size: 22, weight: 600, color: pal.accent});
       ctx.fillStyle = pal.gold;
       ctx.fillRect(rtl ? W - M - 120 : M, 156, 120, 6);
       let column = 240;
       if (!gi) {
-        column = bigTitle(title, column, {size: 58, width: W * 0.7});
+        column = bigTitle(title, column, {size: 58, width: W * 0.72});
         column += 16;
         if (showPrompt) {
-          column += paragraph(turn.prompt, anchor(), column + 26, W * 0.62, {size: 24, color: MUTED, leading: 1.45}) + 30;
+          column += paragraph(turn.prompt, anchor(), column + 26, W * 0.62, {size: 24, color: MUTED, leading: 1.45}) + 26;
         }
       } else {
-        column = 220;
+        column = bigTitle(title, 240, {size: 40, width: W * 0.72, color: INK});
+        column += 24;
       }
-      const solo = group.length === 1;
-      const hSize = solo ? 34 : headSize;
-      const bSize = solo ? 34 : bodySize;
-      const hasChips = Boolean(!gi && turn.citations && turn.citations.length);
-      const heights = group.map(item => (item.head ? hSize * 1.7 : 0)
-        + (item.body ? measure(item.body, bSize, 400, bodyWidth, leading) + 26 : 0));
-      const totalHeight = heights.reduce((sum, value) => sum + value, 0);
-      const room = BODY_BOTTOM - column - (hasChips ? 104 : 0);
-      column += Math.max(0, (room - totalHeight) / 2);
+      const hasChips = Boolean(!gi && chipsH);
+      const room = BODY_BOTTOM - column - (hasChips ? chipsH : 0);
+      let pick = LADDER[0];
+      let heights = baseHeights;
+      for (const size of LADDER) {
+        const trial = heightsAt(group, size[0], size[1]);
+        if (trial.reduce((sum, value) => sum + value, 0) <= room) {
+          pick = size;
+          heights = trial;
+        }
+      }
+      const total = heights.reduce((sum, value) => sum + value, 0);
+      if (total < room * 0.5) {
+        // a short idea still fills the slide: it sits inside a panel instead of floating in white
+        const panelH = Math.min(room, Math.max(room * 0.5, total + 140));
+        const panelY = column + Math.max(0, (room - panelH) / 2);
+        roundRect(M - 36, panelY, W - (M - 36) * 2, panelH, 30, pal.soft);
+        column = panelY + Math.max(74, (panelH - total) / 2);
+      } else {
+        column += Math.max(0, (room - total) / 2);
+      }
       group.forEach(item => {
         if (item.head) {
-          text(clip(item.head, 64), anchor(), column + 34, {size: hSize, weight: 700, color: pal.accent});
-          column += hSize * 1.7;
+          text(clip(item.head, 64), anchor(), column + pick[0] * 1.2, {size: pick[0], weight: 700, color: pal.accent});
+          column += pick[0] * 1.7;
         }
         if (item.body) {
-          column += paragraph(item.body, anchor(), column + 26, bodyWidth,
-            {size: bSize, color: INK, leading}) + 22;
+          column += paragraph(item.body, anchor(), column + pick[1] * 1.1, bodyWidth,
+            {size: pick[1], color: INK, leading}) + 22;
         }
       });
       if (hasChips) {
