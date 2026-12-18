@@ -371,9 +371,11 @@ def extract_findings(team, sources, lang, emit):
         kept.append(fact)
     kept.sort(key=lambda fact: (fact['use'] != 'actionable', len(numbers_in(fact['text'])) == 0))
     findings = kept
-    for index, fact in enumerate(unique[:MAX_FINDINGS], 1):
+    findings = kept[:MAX_FINDINGS]
+    for index, fact in enumerate(findings, 1):
         fact['id'] = index
-    return unique[:MAX_FINDINGS]
+        fact.pop('keys', None)
+    return findings
 
 
 # ---------------------------------------------------------------- writing
@@ -390,24 +392,13 @@ def finding_block(findings, sources):
 
 
 def sanitise_deck(doc, findings, sources):
-    """Keep well-formed items, map citations to real source numbers, and never repeat a finding."""
+    """Validate the teaching deck: named methods, cited steps, and clearly illustrative example tables."""
     valid_ids = {fact['id'] for fact in findings}
-    source_of = {}
-    for fact in findings:
-        source_of[fact['id']] = fact.get('refs') or []
+    source_of = {fact['id']: fact.get('refs') or [] for fact in findings}
     corpus = ' '.join([fact['text'] for fact in findings] + [source['content'] for source in sources])
-    used = {}
-    figures = set()
     kept_keys = []
 
-    def fresh(ids):
-        return any(used.get(finding_id, 0) < 3 for finding_id in ids) if ids else True
-
-    def take(ids):
-        for finding_id in ids:
-            used[finding_id] = used.get(finding_id, 0) + 1
-
-    def numbers_for(ids):
+    def source_numbers(ids):
         out = []
         for finding_id in ids:
             for number in source_of.get(finding_id, []):
@@ -415,119 +406,131 @@ def sanitise_deck(doc, findings, sources):
                     out.append(number)
         return sorted(out)[:4]
 
-    def item_points(items, limit=8, need_refs=True, per_source=2):
-        """Returns (points, finding_ids) after the duplicate, figure and variety checks."""
-        out, ids_used = [], []
-        source_tally = {}
+    def refs_of(item):
+        raw = item.get('refs') if isinstance(item, dict) else None
+        ids = []
+        for value in raw if isinstance(raw, list) else []:
+            try:
+                number = int(value)
+            except (TypeError, ValueError):
+                continue
+            if number in valid_ids and number not in ids:
+                ids.append(number)
+        return ids
+
+    def clean_ok(text):
+        return len(text) >= 15 and not re.search(r'https?://|www\.|\*\*|^[-•*]\s', text)
+
+    def figures_ok(text):
+        return not [number for number in numbers_in(text) if number not in corpus]
+
+    def fresh_text(text):
+        keys = keywords(text)
+        if any(too_similar(keys, other) for other in kept_keys):
+            return False
+        kept_keys.append(keys)
+        return True
+
+    def cited(items, limit=6):
+        out = []
         for item in items if isinstance(items, list) else []:
             if isinstance(item, str):
                 item = {'text': item}
             if not isinstance(item, dict):
                 continue
-            text = clean_text(item.get('text'), 460)
-            if len(text) < 12 or re.search(r'https?://|www\.|\*\*|^[-•*]\s', text):
+            text = clean_text(item.get('text'), 430)
+            ids = refs_of(item)
+            if not clean_ok(text) or not ids or not figures_ok(text) or not fresh_text(text):
                 continue
-            raw = item.get('refs') if isinstance(item.get('refs'), list) else []
-            ids = []
-            for value in raw:
-                try:
-                    number = int(value)
-                except (TypeError, ValueError):
-                    continue
-                if number in valid_ids and number not in ids:
-                    ids.append(number)
-            if need_refs and not ids:
-                continue
-            if ids and not fresh(ids):
-                continue  # this finding already carried three slides
-            if [n for n in numbers_in(text) if n not in corpus]:
-                continue  # a figure the sources never stated is not allowed on a slide
-            sources_here = numbers_for(ids)
-            if sources_here and any(source_tally.get(number, 0) >= per_source for number in sources_here):
-                continue  # one source cannot carry a whole slide
-            keys = keywords(text)
-            if any(too_similar(keys, other) for other in kept_keys):
-                continue  # the same idea written twice
-            kept_keys.append(keys)
-            for number in sources_here:
-                source_tally[number] = source_tally.get(number, 0) + 1
-            take(ids)
-            figures.update(numbers_in(text))
-            ids_used.extend(ids)
-            out.append({'text': text, 'refs': numbers_for(ids), 'findings': ids})
+            out.append({'text': text, 'refs': source_numbers(ids)})
             if len(out) >= limit:
                 break
-        return out, ids_used
+        return out
 
-    deck = {'subject': clean_text(doc.get('subject'), 120),
-            'lede': clean_text(doc.get('lede'), 400),
-            'kpis': [], 'sections': [], 'numbers': [],
-            'framework': {'name': '', 'steps': []},
-            'example': {'title': '', 'lines': []},
-            'mistakes': [], 'steps': [], 'checklist': [], 'questions': [], 'limits': []}
+    def prose(value, limit=430):
+        text = clean_text(value, limit)
+        return text if clean_ok(text) else ''
 
-    for item in (doc.get('kpis') or [])[:3]:
+    deck = {'subject': clean_text(doc.get('subject'), 120), 'lede': prose(doc.get('lede'), 400),
+            'strategies': [], 'ladder': {'title': '', 'steps': []},
+            'anatomy': {'title': '', 'center': '', 'labels': []},
+            'compare': {'title': '', 'columns': [], 'rows': [], 'note': ''},
+            'cause': {'title': '', 'cause': '', 'effect': '', 'concept': {'name': '', 'text': ''}},
+            'checklist': [], 'questions': [], 'limits': []}
+
+    for item in (doc.get('strategies') or [])[:3]:
         if not isinstance(item, dict):
             continue
-        value = clean_text(item.get('value'), 24)
-        label = clean_text(item.get('label'), 70)
-        if not value or not label or [n for n in numbers_in(value) if n not in corpus]:
+        name = clean_text(item.get('name'), 90)
+        what = prose(item.get('what'))
+        steps = cited(item.get('steps'), limit=5)
+        if not name or not what or len(steps) < 2:
             continue
-        ids = [int(v) for v in (item.get('refs') or []) if str(v).isdigit() and int(v) in valid_ids]
-        tokens = numbers_in(value + ' ' + label)
-        if tokens and tokens.issubset(figures):
-            continue  # the same figure already carried a slide
-        if ids and not fresh(ids):
-            continue
-        take(ids)
-        figures.update(tokens)
-        deck['kpis'].append({'value': value, 'label': label, 'note': clean_text(item.get('note'), 90),
-                             'refs': numbers_for(ids)})
+        deck['strategies'].append({'name': name, 'what': what, 'why': prose(item.get('why')),
+                                   'when': prose(item.get('when')), 'steps': steps})
 
-    for item in (doc.get('numbers') or [])[:6]:
+    ladder = doc.get('ladder') if isinstance(doc.get('ladder'), dict) else {}
+    steps = []
+    for item in (ladder.get('steps') or [])[:5]:
         if not isinstance(item, dict):
             continue
-        value = clean_text(item.get('value'), 26)
-        label = clean_text(item.get('label'), 90)
-        if not value or not label or [n for n in numbers_in(value) if n not in corpus]:
+        label = clean_text(item.get('label'), 40)
+        text = clean_text(item.get('text'), 200)
+        if not label or not clean_ok(text) or not figures_ok(text):
             continue
-        ids = [int(v) for v in (item.get('refs') or []) if str(v).isdigit() and int(v) in valid_ids]
-        tokens = numbers_in(value)
-        if tokens and tokens.issubset(figures):
-            continue
-        if ids and not fresh(ids):
-            continue
-        take(ids)
-        figures.update(tokens)
-        deck['numbers'].append({'value': value, 'label': label, 'refs': numbers_for(ids)})
+        steps.append({'label': label, 'text': text, 'refs': source_numbers(refs_of(item))})
+    deck['ladder'] = {'title': clean_text(ladder.get('title'), 90), 'steps': steps}
 
-    for section in (doc.get('sections') or [])[:6]:
-        if not isinstance(section, dict):
+    anatomy = doc.get('anatomy') if isinstance(doc.get('anatomy'), dict) else {}
+    labels = []
+    for item in (anatomy.get('labels') or [])[:6]:
+        if isinstance(item, str):
+            item = {'text': item}
+        if not isinstance(item, dict):
             continue
-        heading = clean_text(section.get('heading'), 90)
-        points, _ = item_points(section.get('points'), limit=6)
-        if heading and points:
-            deck['sections'].append({'heading': heading, 'points': points})
+        text = clean_text(item.get('text'), 60)
+        if not text or not figures_ok(text):
+            continue
+        labels.append({'text': text, 'refs': source_numbers(refs_of(item))})
+    deck['anatomy'] = {'title': clean_text(anatomy.get('title'), 90),
+                       'center': clean_text(anatomy.get('center'), 40), 'labels': labels}
 
-    framework = doc.get('framework') if isinstance(doc.get('framework'), dict) else {}
-    deck['framework'] = {'name': clean_text(framework.get('name'), 90),
-                         'steps': item_points(framework.get('steps'), limit=5)[0]}
-    example = doc.get('example') if isinstance(doc.get('example'), dict) else {}
-    deck['example'] = {'title': clean_text(example.get('title'), 110),
-                       'lines': item_points(example.get('lines'), limit=4)[0]}
-    deck['mistakes'] = item_points(doc.get('mistakes'), limit=5)[0]
-    deck['steps'] = item_points(doc.get('steps'), limit=6)[0]
-    deck['checklist'] = item_points(doc.get('checklist'), limit=6)[0]
-    deck['questions'] = item_points(doc.get('questions'), limit=4, need_refs=False)[0]
-    deck['limits'] = item_points(doc.get('limits'), limit=3, need_refs=False)[0]
+    compare = doc.get('compare') if isinstance(doc.get('compare'), dict) else {}
+    columns = [clean_text(value, 24) for value in (compare.get('columns') or [])][:3]
+    rows = []
+    for item in (compare.get('rows') or [])[:4]:
+        if not isinstance(item, dict):
+            continue
+        row = {'label': clean_text(item.get('label'), 50), 'a': clean_text(item.get('a'), 18),
+               'b': clean_text(item.get('b'), 18), 'c': clean_text(item.get('c'), 18)}
+        if row['label'] and row['a'] and row['b']:
+            rows.append(row)
+    deck['compare'] = {'title': clean_text(compare.get('title'), 90), 'columns': columns,
+                       'rows': rows, 'note': prose(compare.get('note'))}
+
+    cause = doc.get('cause') if isinstance(doc.get('cause'), dict) else {}
+    concept = cause.get('concept') if isinstance(cause.get('concept'), dict) else {}
+    deck['cause'] = {'title': clean_text(cause.get('title'), 90), 'cause': prose(cause.get('cause')),
+                     'effect': prose(cause.get('effect')),
+                     'concept': {'name': clean_text(concept.get('name'), 60),
+                                 'text': prose(concept.get('text'))}}
+
+    deck['checklist'] = cited(doc.get('checklist'), limit=5)
+    deck['questions'] = [{'text': text} for text in
+                         (clean_text(item.get('text') if isinstance(item, dict) else item, 200)
+                          for item in (doc.get('questions') or [])[:4]) if clean_ok(text)]
+    deck['limits'] = [{'text': text} for text in
+                      (clean_text(item.get('text') if isinstance(item, dict) else item, 220)
+                       for item in (doc.get('limits') or [])[:3]) if clean_ok(text)]
     return deck
 
 
 def deck_score(deck):
-    """How much usable content a deck carries; the fuller of the two languages wins the cover."""
-    return (len(deck['sections']) * 6 + sum(len(s['points']) for s in deck['sections'])
-            + len(deck['numbers']) + len(deck['mistakes']) + len(deck['steps'])
-            + len(deck['checklist']) + len(deck['questions']))
+    """How much teaching content a deck carries; the fuller language wins the cover."""
+    return (len(deck['strategies']) * 8
+            + sum(len(strategy['steps']) for strategy in deck['strategies'])
+            + len(deck['ladder']['steps']) + len(deck['anatomy']['labels'])
+            + len(deck['compare']['rows']) + len(deck['checklist']) + len(deck['questions']))
 
 
 def write_deck(team, request, findings, sources, lang, emit):

@@ -123,9 +123,15 @@ FALLBACK = {"provider": "gemini", "model": "gemini-3.1-flash-lite"}
 # أي مزوّد متاح يشتغل: الترتيب هو الأفضلية، واللي معاه مفتاح بس هو اللي بيتنادى.
 PROVIDER_ORDER = ("gemini", "groq", "openrouter")
 # شغل سريع ورخيص: توليد الاستعلامات وتلخيص المصادر.
-FAST_MODELS = {"groq": "openai/gpt-oss-20b", "gemini": "gemini-3.1-flash-lite", "openrouter": "openrouter/free"}
+FAST_MODELS = {"groq": "qwen/qwen3.8-27b", "gemini": "gemini-3.1-flash-lite", "openrouter": "openrouter/free"}
+# كل موديل عنده حد يومي لوحده، فلو واحد خلص بنكمّل على اللي بعده.
+MODEL_CHAIN = {
+    "groq": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+    "gemini": ["gemini-3.1-flash-lite"],
+    "openrouter": ["openrouter/free"],
+}
 # الكتابة النهائية: الجودة أهم من السرعة.
-DEEP_MODELS = {"gemini": "gemini-3.1-flash-lite", "groq": "openai/gpt-oss-20b", "openrouter": "openrouter/free"}
+DEEP_MODELS = {"gemini": "gemini-3.1-flash-lite", "groq": "openai/gpt-oss-120b", "openrouter": "openrouter/free"}
 
 # كل worker بياخد السطر ده معاه، عشان كلهم يردّوا بنفس اللغة والشكل.
 LANGUAGE_RULE = (
@@ -318,12 +324,27 @@ class Team:
                 return name, FAST_MODELS[name]
         return None, None
 
+    def _try(self, provider, models, system, user_text, max_tokens):
+        last = None
+        for model in models:
+            try:
+                return call(provider, model, system, user_text, self.keys[provider], max_tokens)
+            except ProviderError as ex:
+                last = ex
+                if ex.code == 429 and "per day" in (ex.message or ""):
+                    continue  # this model's daily allowance is gone, next one
+                raise
+        raise last or ProviderError(0, "مفيش موديل متاح", provider)
+
     def ask_fast(self, system, user_text, max_tokens=1400):
         """شغل سريع ورخيص: استعلامات البحث وتلخيص المصادر، من غير ملفات الفريق."""
         provider, model = self.pick(("groq", "gemini", "openrouter"))
         if not provider:
             raise ProviderError(0, "مفيش مفتاح", "")
-        text = call(provider, model, system, user_text, self.keys[provider], max_tokens)
+        chain = MODEL_CHAIN.get(provider, [model])
+        if model in chain:
+            chain = [model] + [item for item in chain if item != model]
+        text = self._try(provider, chain, system, user_text, max_tokens)
         self.calls += 1
         self.per_provider[provider] = self.per_provider.get(provider, 0) + 1
         return text
@@ -338,8 +359,11 @@ class Team:
         provider, _ = self.pick(("gemini", "groq", "openrouter"))
         if not provider:
             raise ProviderError(0, "مفيش مفتاح", "")
-        text = call(provider, DEEP_MODELS[provider], self.system_plain(system), user_text,
-                    self.keys[provider], max_tokens)
+        model = DEEP_MODELS[provider]
+        chain = MODEL_CHAIN.get(provider, [model])
+        if model in chain:
+            chain = [model] + [item for item in chain if item != model]
+        text = self._try(provider, chain, self.system_plain(system), user_text, max_tokens)
         self.calls += 1
         self.per_provider[provider] = self.per_provider.get(provider, 0) + 1
         return text
