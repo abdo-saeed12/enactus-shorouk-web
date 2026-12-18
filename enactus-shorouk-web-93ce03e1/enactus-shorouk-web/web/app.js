@@ -891,7 +891,9 @@ function documentFor(area, lang = 'en') {
     (result.results || []).forEach(r => sources.push({title: r.title, url: r.url}));
     Object.values(result.groups || {}).forEach(list => list.forEach(r => sources.push({title: r.title || r.url, url: r.url})));
     (result.sources || []).forEach(r => sources.push({title: r.title, url: r.url}));
-    const labels = {signal: tr('مؤشرات على المشكلة', 'Signals of need'), prior_art: tr('حلول سابقة', 'Prior art'), gap: tr('مش مؤكد', 'Not established'), next_check: tr('خطوة تحقق', 'Next check')};
+    const labels = lang === 'ar'
+      ? {signal: 'مؤشرات على المشكلة', prior_art: 'حلول سابقة', gap: 'مش مؤكد', next_check: 'خطوة تحقق'}
+      : {signal: 'Signals of need', prior_art: 'Prior art', gap: 'Not established', next_check: 'Next check'};
     const findings = (result.assessment || []).map(f => ({label: labels[f.kind] || '', text: f.text, kind: f.kind}));
     const findingsText = findings.map(f => `${f.label}: ${f.text}`).join('\n\n');
     const related = (result.results || []).length;
@@ -912,9 +914,11 @@ function documentFor(area, lang = 'en') {
     };
   });
   const template = pdfTemplate(used);
+  const subject = (s.turns[0] && s.turns[0].prompt ? String(s.turns[0].prompt).trim() : '');
   return {
     lang,
     template,
+    subject: subject.length > 110 ? subject.slice(0, 109).replace(/[\s,،.;]+$/, '') + '…' : subject,
     title: lang === 'en' ? info.en : info.ar,
     subtitle: lang === 'en' ? 'Draft for review — not an official document' : 'مسودة للمراجعة — مش مستند رسمي',
     lede: lang === 'en'
