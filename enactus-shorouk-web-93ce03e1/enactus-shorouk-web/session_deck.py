@@ -392,7 +392,24 @@ def finding_block(findings, sources):
     return 'FINDINGS:\n' + '\n'.join(lines) + '\n\nSOURCES:\n' + '\n'.join(listing)
 
 
-def sanitise_deck(doc, findings, sources):
+LATIN_LIMIT = 0.4
+
+
+def latin_share(text):
+    """How much of a text block is written in Latin letters rather than Arabic ones."""
+    letters = [c for c in str(text or '') if c.isalpha()]
+    if not letters:
+        return 0.0
+    latin = [c for c in letters if c.isascii()]
+    return len(latin) / float(len(letters))
+
+
+def wrong_language(text, lang):
+    """An Arabic deck never carries English sentences. Names and technical terms stay."""
+    return lang == 'ar' and latin_share(text) > LATIN_LIMIT
+
+
+def sanitise_deck(doc, findings, sources, lang='en', report=None):
     """Validate the teaching deck: named methods, cited steps, and clearly illustrative example tables."""
     valid_ids = {fact['id'] for fact in findings}
     source_of = {fact['id']: fact.get('refs') or [] for fact in findings}
@@ -420,7 +437,13 @@ def sanitise_deck(doc, findings, sources):
         return ids
 
     def clean_ok(text):
-        return len(text) >= 15 and not re.search(r'https?://|www\.|\*\*|^[-•*]\s', text)
+        if len(text) < 15 or re.search(r'https?://|www\.|\*\*|^[-•*]\s', text):
+            return False
+        if wrong_language(text, lang):
+            if report is not None:
+                report.append(text[:120])
+            return False
+        return True
 
     def figures_ok(text):
         return not [number for number in numbers_in(text) if number not in corpus]
@@ -550,6 +573,10 @@ def write_deck(team, request, findings, sources, lang, emit):
     language = ('Egyptian Arabic (Arabic script), keeping English technical terms as they are.'
                 if lang == 'ar' else 'English.')
     prompt = json.dumps({'operator_request': request}, ensure_ascii=False) + '\n\n' + finding_block(findings, sources)
+    if lang == 'ar':
+        prompt += ('\n\nThe findings above are in English. Translate their meaning: every sentence you write '
+                   'must be in Egyptian Arabic. Keep only source names, proper nouns and technical terms '
+                   '(such as Budget vs Actual, Variance, Optimism Bias) in English.')
     doc = {}
     for rules, budget in ((DECK_RULES_A, 3600), (DECK_RULES_B, 3000), (DECK_RULES_C, 1400)):
         for attempt in range(2):
@@ -561,7 +588,26 @@ def write_deck(team, request, findings, sources, lang, emit):
                 break
     if not doc:
         raise ValueError('the writer returned no JSON')
-    return sanitise_deck(doc, findings, sources)
+    dropped = []
+    deck = sanitise_deck(doc, findings, sources, lang=lang, report=dropped)
+    if dropped:
+        # One more try at the sections that came back in the wrong language.
+        retry = dict(doc)
+        again = []
+        for attempt in range(1):
+            raw = team.ask_deep(DECK_RULES_A + '\nRewrite the whole object. Write every sentence in '
+                                + language + '\nEvery sentence must be in Egyptian Arabic even though the '
+                                'findings are English. Keep source names and technical terms as they are.'
+                                + '\nReturn the JSON object only.', prompt, 3000)
+            part = json_block(raw)
+            if isinstance(part, dict) and part:
+                retry.update(part)
+        second = sanitise_deck(retry, findings, sources, lang=lang, report=again)
+        if deck_score(second) >= deck_score(deck):
+            deck, dropped = second, again
+    if dropped:
+        raise ValueError('the Arabic deck kept coming back in English (' + str(len(dropped)) + ' blocks)')
+    return deck
 
 
 def photo_terms(deck):
