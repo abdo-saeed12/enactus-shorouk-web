@@ -201,10 +201,18 @@ def plan_queries(team, request, lang):
     queries = list(dict.fromkeys(q for q in queries if len(q) >= 3))
     if len(queries) < 4:
         # A deterministic fallback keeps the session moving without inventing content.
-        base = clean_text(request, 120)
+        base = clean_text(request, 90)
         queries = list(dict.fromkeys(queries + [
-            base, base + ' statistics', base + ' framework steps',
-            'common mistakes ' + base, 'case study ' + base,
+            base,
+            'zero-based budgeting method steps',
+            '50/30/20 rule how it works',
+            'variance analysis budget vs actual',
+            'break-even calculation for a student project',
+            'cash flow forecast template small project',
+            'risk register nonprofit project',
+            'optimism bias in budgeting',
+            'طرق إعداد ميزانية للطلاب خطوة بخطوة',
+            'كيف أحسب نقطة التعادل لمشروع صغير',
         ]))
     return queries[:10]
 
