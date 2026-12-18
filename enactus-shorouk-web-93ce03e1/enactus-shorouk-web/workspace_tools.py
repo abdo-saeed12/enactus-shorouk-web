@@ -13,6 +13,7 @@ UNITS = {
         'campaign': ('أفكار حملات','Campaign ideas','Give three distinct campaign ideas, each with audience, objective, concept, and one testable success metric.'),
         'design': ('ملخص تصميم','Design brief','Make an actionable design brief: format, hierarchy, palette per brand guide, deliverables, and accessibility.'),
         'copy': ('توجيه بصري وكتابة','Visual direction and copy','Give a visual concept and draft copy. State which facts still need confirmation.'),
+        'review': ('مراجعة محتوى','Content review','Review the pasted draft: what works, what is weak, what is unclear, and a rewritten version that keeps every fact the writer gave. Point to the exact line that needs work.'),
         'calendar': ('تقويم محتوى','Content calendar','Draft a content calendar with format, idea, owner role, and status. Mark unknown dates as to be confirmed.'),
     }),
     'prfr': ('partners', {
@@ -20,6 +21,8 @@ UNITS = {
         'press': ('بيان صحفي','Press release','Draft a press release. Use placeholders for missing quotes, spokesperson names, dates, and evidence.'),
         'sponsor': ('إيميل أو عرض للرعاة','Sponsor or partner pitch','Draft a short introduction, value proposition, and a clear optional next step. Do not promise funding, benefits, or an agreement.'),
         'event': ('إعلان حدث','Event announcement','Draft an announcement with facts and missing logistics clearly separated. Do not publish.'),
+        'outreach': ('رسالة تواصل','Outreach message','Draft a short outreach message to a potential partner, shop or organisation: who you are, one specific ask, one clear optional next step. No promises, no invented names or numbers, and state what the operator must confirm before sending.'),
+        'budget': ('مسودة ميزانية','Budget draft','Build a simple budget table with item, quantity, unit cost and total, plus what must be confirmed. Never invent prices: use placeholders and say where a real quote is needed.'),
         'media': ('بحث عن جهات إعلامية','Media outlet research','Locate official public media contact pages; do not guess names or contact information.'),
     }),
     'presentation': ('presentation', {
@@ -27,7 +30,12 @@ UNITS = {
         'outline': ('أوتلاين للسلايدز','Slide outline','Propose a slide-by-slide outline with one idea per slide, evidence needed, and next action.'),
         'story': ('تسلسل القصة','Story flow','Create a clear narrative from problem and evidence to action. Do not invent project impact.'),
         'notes': ('ملاحظات المتحدث','Speaker notes','Write spoken notes, handoffs, pacing and checkpoints based on the provided presentation brief.'),
+        'judges': ('أسئلة التحكيم','Judge questions','List the 8 to 10 questions judges are most likely to ask about this project. For each: the short strong answer outline, the evidence it needs, and the trap to avoid. Ground everything in the supplied material and mark gaps.'),
         'layout': ('هيكل بصري','Visual structure','Suggest slide visual hierarchy, chart types and ways to make the deck readable. Flag missing data.'),
+    }),
+    'projects': ('projects', {
+        'compare': ('مقارنة حلول','Compare options','Compare two to four solution options on evidence of need, feasibility, cost, time, risk and how easy it is to test. Give a clear recommendation, what would change it, and the first cheap test.'),
+        'evidence': ('سجل أدلة','Evidence log','Turn the supplied material into an evidence log table: claim, evidence, source, date, confidence, and what is still missing. Do not invent a source, a date or a number.'),
     }),
     'hr': ('hr', {
         'ask': ('سؤال للتيم','Ask the team','Answer the operator request in your role. Be specific and practical, mark what still needs confirmation, and never invent facts, numbers, names or commitments.'),

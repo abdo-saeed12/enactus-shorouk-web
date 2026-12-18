@@ -493,3 +493,18 @@ input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-
 .service-line b{font-size:13px;font-weight:600;padding:3px 9px;border:1px solid var(--soft-brass);background:var(--paper-raised);color:var(--stone);}
 .service-line b.ready{color:#2f5d3a;border-color:#9ec3a6;background:#eef7ef;}
 .service-line b.off{color:var(--wine);border-color:#d9b3a8;background:#fbeee9;}
+
+/* ---------- chat feel: role line, typing, softer cards ---------- */
+.chat-role{display:flex;align-items:center;gap:6px;color:var(--brass);font-size:12px;font-weight:600;letter-spacing:.04em;margin-block:2px 4px;}
+.chat-role::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--gold);}
+.chat-typing-wrap{display:flex;align-items:center;gap:9px;padding-block:4px;}
+.chat-typing{display:inline-flex;gap:4px;padding:9px 13px;background:#f7e7c2;border:1px solid #dac188;border-radius:16px;}
+.chat-typing span{width:7px;height:7px;border-radius:50%;background:var(--wine);opacity:.45;animation:chat-dot 1.1s infinite ease-in-out;}
+.chat-typing span:nth-child(2){animation-delay:.16s;}
+.chat-typing span:nth-child(3){animation-delay:.32s;}
+.chat-typing-label{color:var(--stone);font-size:13px;}
+@keyframes chat-dot{0%,80%,100%{opacity:.28;transform:translateY(0)}40%{opacity:.9;transform:translateY(-3px)}}
+@media (prefers-reduced-motion: reduce){.chat-typing span{animation:none;opacity:.6}}
+.chat-output > .card{border-color:#e6d6b6;border-radius:16px;padding:15px 17px;}
+.chat-output .output-text{line-height:1.85;}
+.chat-prior{gap:4px;}

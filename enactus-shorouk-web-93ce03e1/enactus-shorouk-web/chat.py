@@ -17,17 +17,22 @@ import workspace_tools
 from localization import loc
 
 AREAS = {
-    'home': {'role': 'general', 'tools': ('ask', 'scout', 'research', 'feedback')},
+    'home': {'role': 'general', 'tools': ('ask', 'scout', 'research', 'feedback', 'translate')},
     'projects': {'role': 'projects',
-                 'tools': ('scout', 'validation', 'assessment', 'research', 'feedback')},
+                 'tools': ('scout', 'validation', 'assessment', 'compare', 'evidence',
+                           'research', 'feedback', 'translate')},
     'branding': {'role': 'branding',
-                 'tools': ('ask', 'campaign', 'design', 'copy', 'calendar', 'scout', 'research', 'feedback')},
+                 'tools': ('ask', 'campaign', 'design', 'copy', 'review', 'calendar',
+                           'scout', 'research', 'feedback', 'translate')},
     'prfr': {'role': 'partners',
-             'tools': ('ask', 'press', 'sponsor', 'event', 'media', 'scout', 'research', 'feedback')},
+             'tools': ('ask', 'press', 'sponsor', 'outreach', 'budget', 'event', 'media',
+                       'scout', 'research', 'feedback', 'translate')},
     'presentation': {'role': 'presentation',
-                     'tools': ('ask', 'outline', 'story', 'notes', 'layout', 'scout', 'research', 'feedback')},
+                     'tools': ('ask', 'outline', 'story', 'judges', 'notes', 'layout',
+                               'scout', 'research', 'feedback', 'translate')},
     'hr': {'role': 'hr',
-           'tools': ('ask', 'interview', 'rubric', 'roles', 'onboarding', 'scout', 'research', 'feedback')},
+           'tools': ('ask', 'interview', 'rubric', 'roles', 'onboarding',
+                     'scout', 'research', 'feedback', 'translate')},
 }
 
 AREA_LABELS = {
@@ -61,15 +66,22 @@ TOOL_LABELS = {
     'campaign': ('أفكار حملات', 'Campaign ideas'),
     'design': ('ملخص تصميم', 'Design brief'),
     'copy': ('توجيه بصري وكتابة', 'Visual direction and copy'),
+    'review': ('مراجعة محتوى', 'Content review'),
     'calendar': ('تقويم محتوى', 'Content calendar'),
     'press': ('بيان صحفي', 'Press release'),
     'sponsor': ('عرض للرعاة', 'Sponsor pitch'),
     'event': ('إعلان حدث', 'Event announcement'),
+    'outreach': ('رسالة تواصل', 'Outreach message'),
+    'budget': ('مسودة ميزانية', 'Budget draft'),
     'media': ('بحث عن جهات إعلامية', 'Media outlet research'),
     'outline': ('أوتلاين للسلايدز', 'Slide outline'),
     'story': ('تسلسل القصة', 'Story flow'),
     'notes': ('ملاحظات المتحدث', 'Speaker notes'),
+    'judges': ('أسئلة التحكيم', 'Judge questions'),
     'layout': ('هيكل بصري', 'Visual structure'),
+    'compare': ('مقارنة حلول', 'Compare options'),
+    'evidence': ('سجل أدلة', 'Evidence log'),
+    'translate': ('ترجمة', 'Translate'),
     'interview': ('أسئلة انترفيو', 'Interview questions'),
     'rubric': ('روبريك تقييم', 'Evaluation rubric'),
     'roles': ('وصف أدوار', 'Role descriptions'),
@@ -89,15 +101,22 @@ TOOL_HINTS = {
     'campaign': ('فكرة حملة، الجمهور، والهدف، ومقياس نجاح.', 'Campaign idea, audience, objective and a success measure.'),
     'design': ('بريف للمصمم: مقاس، ترتيب، ألوان، ومخرجات.', 'A designer brief: format, hierarchy, palette and deliverables.'),
     'copy': ('توجيه بصري وكابشن مسودة.', 'Visual direction and a draft caption.'),
+    'review': ('الصق البوست أو الكابشن، وهنرجّعلك نقده ونسخة أحسن.', 'Paste the post or caption, get a critique and a better version.'),
     'calendar': ('تقويم نشر بالتاريخ والشكل والمسؤول.', 'A posting calendar with date, format and owner.'),
     'press': ('بيان صحفي بمساحات فاضية للحاجات اللي لسه مش معروفة.', 'A press release with placeholders for what is still unknown.'),
     'sponsor': ('عرض قصير للراعي، من غير وعود مالية.', 'A short sponsor pitch, with no promises.'),
     'event': ('إعلان حدث، واللوجستيات الناقصة متحددة بوضوح.', 'Event announcement with missing logistics marked.'),
+    'outreach': ('رسالة قصيرة لشريك أو محل، بطلب واحد وخطوة واضحة.', 'A short message to a partner or shop, one ask and one next step.'),
+    'budget': ('جدول بنود وتكاليف، والأسعار اللي لسه محتاجة عرض سعر.', 'A budget table, with the prices that still need a real quote.'),
     'media': ('بحث عن صفحات التواصل الرسمية، من غير إيميلات متخمنة.', 'Find official contact pages, never guessed emails.'),
     'outline': ('سلايد بسلايد، فكرة واحدة لكل سلايد.', 'Slide by slide, one idea each.'),
     'story': ('تسلسل من المشكلة للدليل للحل.', 'A flow from problem to evidence to action.'),
     'notes': ('كلام المتحدث والتوقيت.', 'What the speaker says and the pacing.'),
+    'judges': ('أسئلة لجنة التحكيم المتوقعة وإجابة قصيرة لكل واحدة.', 'The questions judges will ask, with a short answer for each.'),
     'layout': ('ترتيب بصري وأنواع الرسوم.', 'Visual hierarchy and chart types.'),
+    'compare': ('قارن حلول على الاحتياج والتكلفة والوقت والمخاطر.', 'Compare options on need, cost, time and risk.'),
+    'evidence': ('حوّل اللي عندك لجدول أدلة: الادعاء، الدليل، المصدر، واللي ناقص.', 'Turn what you have into an evidence table: claim, evidence, source, gaps.'),
+    'translate': ('الصق النص، وهنترجمه عربي ↔ إنجليزي مع الحفاظ على الأرقام والأسامي.', 'Paste text to translate between Arabic and English, keeping numbers and names.'),
     'interview': ('أسئلة متساوية لكل المتقدمين، بمعايير تقييم.', 'The same questions for every applicant, with scoring anchors.'),
     'rubric': ('معايير وتقييم، والدليل الناقص مش درجة سالبة.', 'Criteria and anchors; missing evidence is not a negative score.'),
     'roles': ('مهام الدور والوقت المتوقع، لو متوفر.', 'Role purpose and time expectations when supplied.'),
@@ -224,6 +243,22 @@ def suggestions(area, tool, text, lang):
     if 'ask' in AREAS[area]['tools']:
         add('ask')
     return picks[:4]
+
+
+def translate(text, lang, emit):
+    emit('progress', loc(lang, 'بنترجم النص…', 'Translating…'))
+    team = ai.Team(language=lang)
+    if not team.has_key():
+        raise ValueError(loc(lang, 'الترجمة محتاجة إعداد من صاحب المساحة.', 'Translation needs the workspace owner to finish setup.'))
+    answer = team.ask('general',
+        'You are a careful translator for an Enactus student team. Translate the operator text. '
+        'Arabic becomes natural English, English becomes clear Egyptian Arabic. Keep every number, name, '
+        'link, term and line break exactly as given. Do not add, explain, summarise or comment. '
+        'If a term has an established English form (Enactus, SDG, Project Report), keep it. Output the '
+        'translation only.', text)
+    if not answer.strip():
+        raise ValueError(loc(lang, 'مفيش ترجمة رجعت. جرّب تاني.', 'No translation came back. Try again.'))
+    return {'kind': 'draft', 'answer': answer[:15000]}
 
 
 def run(data, emit):

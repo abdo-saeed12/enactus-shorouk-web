@@ -407,9 +407,11 @@ function refreshHint(area) {
 
 function setBusy(area, flag) {
   const s = chat[area];
+  if (!s) return;
   s.busy = flag;
   const form = $(area + 'Form');
   if (!form) return;
+  drawChat(area);
   form.querySelector('button[type=submit]').disabled = flag;
   $(area + 'Text').disabled = flag;
 }
@@ -426,9 +428,21 @@ function drawChat(area) {
     prompt.dir = 'auto';
     wrap.append(prompt);
     const out = widget('div', 'results chat-output');
-    if (turn.job) renderChat(out, turn.job); else out.hidden = true;
+    if (turn.job) {
+      wrap.append(widget('p', 'chat-role', tr('الفريق', 'The team')));
+      renderChat(out, turn.job);
+    } else {
+      out.hidden = true;
+    }
     wrap.append(out);
     thread.append(wrap);
+  }
+  if (s.busy) {
+    const typing = widget('div', 'chat-typing-wrap');
+    const dots = widget('div', 'chat-typing');
+    dots.append(widget('span'), widget('span'), widget('span'));
+    typing.append(dots, widget('span', 'chat-typing-label', tr('بيكتب…', 'Writing…')));
+    thread.append(typing);
   }
   const visible = s.turns.length > 0;
   $(area + 'Conversation').hidden = !visible;
