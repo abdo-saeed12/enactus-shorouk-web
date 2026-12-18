@@ -959,11 +959,17 @@
       const edge = rtl ? x + width - 26 : x + 26;
       text(String(i + 1).padStart(2, '0'), edge, y + 52,
         {size: 30, weight: 700, color: last ? pal.gold : pal.accent, align: rtl ? 'right' : 'left'});
-      const label = clip(step.label, 34);
-      text(label, edge, y + 92, {size: 22, weight: 700, color: last ? '#FFFFFF' : pal.accent,
-        align: rtl ? 'right' : 'left'});
-      const bodySize = height > 300 ? 19 : 17;
-      paragraph(step.text, edge, y + 126, width - 52,
+      const inner = width - 52;
+      const labelSize = fitNumber(step.label, inner, 22);
+      const labelLines = wrap(step.label, Math.min(labelSize, 22), 700, inner).slice(0, 2);
+      labelLines.forEach((line, li) => text(line, edge, y + 92 + li * 26,
+        {size: Math.min(labelSize, 22), weight: 700, color: last ? '#FFFFFF' : pal.accent,
+         align: rtl ? 'right' : 'left'}));
+      let bodySize = height > 300 ? 19 : 17;
+      let bodyTop = y + 100 + labelLines.length * 26;
+      const room = BODY_BOTTOM - 30 - bodyTop;
+      while (bodySize > 12 && measure(step.text, bodySize, 400, inner, 1.4) > room) bodySize -= 1;
+      paragraph(step.text, edge, bodyTop, inner,
         {size: bodySize, color: last ? '#FFF8EE' : INK, leading: 1.4, align: rtl ? 'right' : 'left'});
       if (step.refs && step.refs.length) drawChips(step.refs, edge, y + height - 22, rtl, 15);
     });
@@ -987,8 +993,16 @@
       const boxXPos = rightSide ? boxX - colW - 40 : boxX + centreW + 40;
       const anchorX = rightSide ? boxXPos + colW : boxXPos;
       roundRect(boxXPos, y - 34, colW, 68, 16, pal.soft);
-      text(clip(label.text, 40), rightSide ? anchorX - 16 : anchorX + 16, y + 8,
-        {size: 19, weight: 600, color: INK, align: rightSide ? 'right' : 'left'});
+      const labelX = rightSide ? anchorX - 16 : anchorX + 16;
+      let labelSize = 19;
+      let labelLines = wrap(label.text, labelSize, 600, colW - 32);
+      while (labelLines.length > 2 && labelSize > 13) {
+        labelSize -= 1;
+        labelLines = wrap(label.text, labelSize, 600, colW - 32);
+      }
+      const firstY = y - ((labelLines.length - 1) * labelSize * 1.25) / 2 + 5;
+      labelLines.slice(0, 2).forEach((line, li) => text(line, labelX, firstY + li * labelSize * 1.25,
+        {size: labelSize, weight: 600, color: INK, align: rightSide ? 'right' : 'left'}));
       ctx.strokeStyle = pal.accent;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
@@ -1037,9 +1051,21 @@
         {size: 21, weight: 600, color: INK, align: rtl ? 'right' : 'left'});
       [row.a, row.b, row.c].forEach((value, i) => {
         if (!value) return;
-        const isDiff = i === 2;
-        text(String(value), headX(i), y, {size: isDiff ? 23 : 22, weight: isDiff ? 700 : 500,
-          color: isDiff ? pal.accent : INK, align: rtl ? 'right' : 'left'});
+        if (i < 2) {
+          text(String(value), headX(i), y, {size: 22, weight: 500, color: INK,
+            align: rtl ? 'right' : 'left'});
+          return;
+        }
+        const number = parseFloat(String(value).replace(/[^0-9.+-]/g, ''));
+        const over = !Number.isNaN(number) && number > 0;
+        const under = !Number.isNaN(number) && number < 0;
+        const colour = over ? '#B42318' : (under ? '#1E7A46' : MUTED);
+        const verdict = over ? (rtl ? 'زيادة' : 'over') : (under ? (rtl ? 'وفر' : 'under') : (rtl ? 'مطابق' : 'on plan'));
+        text(String(value), headX(2), y, {size: 23, weight: 700, color: colour,
+          align: rtl ? 'right' : 'left'});
+        const verdictX = rtl ? headX(2) - 96 : headX(2) + 96;
+        text(verdict, verdictX, y, {size: 15, weight: 600, color: colour,
+          align: rtl ? 'right' : 'left'});
       });
       y += rowH;
     });
