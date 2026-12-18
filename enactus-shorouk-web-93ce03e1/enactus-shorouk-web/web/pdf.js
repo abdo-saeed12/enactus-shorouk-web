@@ -283,20 +283,33 @@
     text(stamp, anchor(), dateY, {size: 24, weight: 600, color: pal.accent});
     text(docRef.subtitle, anchor(), H - 114, {size: 22, color: MUTED});
     const ledeWidth = W * 0.52;
+    const titleWidth = W * 0.56;
+    const ledeLimit = dateY - 56;
     let ledeSize = 26;
     let ledeLines = wrap(docRef.lede, ledeSize, 400, ledeWidth);
     while (ledeLines.length > 4 && ledeSize > 20) {
       ledeSize -= 2;
       ledeLines = wrap(docRef.lede, ledeSize, 400, ledeWidth);
     }
-    const ledeHeight = ledeLines.length * ledeSize * 1.6;
-    const ledeTop = dateY - 56 - ledeHeight;
-    paragraph(docRef.lede, anchor(), ledeTop + ledeSize, ledeWidth,
-      {size: ledeSize, color: MUTED, leading: 1.6});
+    let ledeHeight = ledeLines.length * ledeSize * 1.6;
+    let ledeTop = ledeLimit - ledeHeight;
     let y = 214;
     y = kicker(t.templates[docRef.template] || t.templates.brief, y);
     y += 40;
-    bigTitle(subject, y, {size: subject.length > 54 ? 68 : 84, width: W * 0.56});
+    // The title grows with the subject, so measure the wrapped lines before drawing:
+    // a long subject used to run into the lede under it.
+    let titleSize = subject.length > 54 ? 68 : 84;
+    const titleBottom = size => y + wrap(subject, size, 700, titleWidth).length * size * 1.16;
+    while (titleSize > 48 && titleBottom(titleSize) + 36 > ledeTop) titleSize -= 4;
+    while (ledeSize > 18 && titleBottom(titleSize) + 36 > ledeTop) {
+      ledeSize -= 2;
+      ledeLines = wrap(docRef.lede, ledeSize, 400, ledeWidth);
+      ledeHeight = ledeLines.length * ledeSize * 1.6;
+      ledeTop = ledeLimit - ledeHeight;
+    }
+    bigTitle(subject, y, {size: titleSize, width: titleWidth});
+    paragraph(docRef.lede, anchor(), ledeTop + ledeSize, ledeWidth,
+      {size: ledeSize, color: MUTED, leading: 1.6});
   }
 
   function agendaSlide(entries) {
