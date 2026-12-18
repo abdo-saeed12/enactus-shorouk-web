@@ -880,9 +880,10 @@ function feedbackResult(container, result) {
 }
 
 /* ---------- PDF and print ---------- */
-function documentFor(area) {
+function documentFor(area, lang = 'en') {
   const s = chat[area];
   const info = areaInfo(area);
+  const used = [];
   const turns = s.turns.filter(turn => turn.job && turn.job.result).map(turn => {
     const result = turn.job.result;
     const tool = info.tools.find(item => item.id === result.tool);
@@ -891,34 +892,71 @@ function documentFor(area) {
     Object.values(result.groups || {}).forEach(list => list.forEach(r => sources.push({title: r.title || r.url, url: r.url})));
     (result.sources || []).forEach(r => sources.push({title: r.title, url: r.url}));
     const labels = {signal: tr('مؤشرات على المشكلة', 'Signals of need'), prior_art: tr('حلول سابقة', 'Prior art'), gap: tr('مش مؤكد', 'Not established'), next_check: tr('خطوة تحقق', 'Next check')};
-    const findings = (result.assessment || []).map(f => `${labels[f.kind] || ''}: ${f.text}`).join('\n\n');
+    const findings = (result.assessment || []).map(f => ({label: labels[f.kind] || '', text: f.text, kind: f.kind}));
+    const findingsText = findings.map(f => `${f.label}: ${f.text}`).join('\n\n');
     const related = (result.results || []).length;
     const found = related
       ? tr(`البحث رجّع ${related} مصدر مرتبط بالموضوع. التفاصيل واللينكات مرقّمة تحت في الاستشهادات.`,
            `${related} sources relate to this topic. Titles and links are numbered under Citations.`)
       : '';
+    if (result.tool) used.push(result.tool);
     return {
       prompt: turn.prompt,
       tool: tool ? tr(tool.ar, tool.en) : '',
-      answer: result.answer || findings || found || '',
+      toolId: result.tool || '',
+      kind: result.kind || '',
+      findings,
+      answer: result.answer || findingsText || found || '',
       place: result.place ? tr(places.find(g => g.id === result.place.governorate)?.ar || '', places.find(g => g.id === result.place.governorate)?.en || '') : '',
       sources: sources.slice(0, 12),
     };
   });
+  const template = pdfTemplate(used);
   return {
-    lang: language,
-    title: tr(info.ar, info.en),
-    subtitle: tr('مسودة للمراجعة — مش مستند رسمي', 'Draft for review — not an official document'),
-    lede: tr('ملخص السيشن: الأسئلة اللي اتسألت، الردود، والمصادر اللي اتبنى عليها الشغل.',
-      'A summary of the session: the questions asked, the replies, and the sources behind them.'),
+    lang,
+    template,
+    title: lang === 'en' ? info.en : info.ar,
+    subtitle: lang === 'en' ? 'Draft for review — not an official document' : 'مسودة للمراجعة — مش مستند رسمي',
+    lede: lang === 'en'
+      ? 'A summary of the session: the questions asked, the replies, and the sources behind them.'
+      : 'ملخص السيشن: الأسئلة اللي اتسألت، الردود، والمصادر اللي اتبنى عليها الشغل.',
     org: 'ENACTUS SHOROUK',
     turns,
   };
 }
 
-async function exportPdf(area) {
-  const doc = documentFor(area);
-  if (!doc.turns.length) { status(area + 'State', tr('مفيش رد تحوّله PDF لسه.', 'There is no reply to export yet.'), true); return; }
+function pdfTemplate(used) {
+  const has = list => used.some(id => list.includes(id));
+  if (has(['scout', 'validation', 'assessment', 'evidence'])) return 'assessment';
+  if (has(['campaign', 'design', 'copy', 'calendar', 'review'])) return 'campaign';
+  if (has(['outline', 'story', 'notes', 'layout', 'judges'])) return 'deck';
+  return 'brief';
+}
+
+function exportPdf(area) {
+  if (!documentFor(area, 'en').turns.length) {
+    status(area + 'State', tr('مفيش رد تحوّله PDF لسه.', 'There is no reply to export yet.'), true);
+    return;
+  }
+  const box = $(area + 'Suggestions');
+  box.hidden = false;
+  const title = widget('p', 'suggest-title', tr('الـ PDF بأي لغة؟', 'Which language for the PDF?'));
+  const row = widget('div', 'suggest-row');
+  for (const [code, label] of [['en', 'English'], ['ar', 'عربي']]) {
+    const button = widget('button', 'suggestion', label);
+    button.type = 'button';
+    button.addEventListener('click', () => exportPdfIn(area, code));
+    row.append(button);
+  }
+  const cancel = widget('button', 'suggestion', tr('إلغاء', 'Cancel'));
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => renderSuggestions(area));
+  row.append(cancel);
+  box.replaceChildren(title, row);
+}
+
+async function exportPdfIn(area, lang) {
+  const doc = documentFor(area, lang);
   status(area + 'State', tr('بنجهّز الـ PDF…', 'Preparing the PDF…'));
   try {
     await window.EnactusPDF.export(doc);
@@ -926,6 +964,7 @@ async function exportPdf(area) {
   } catch (ex) {
     status(area + 'State', tr('مقدرناش نطلع الـ PDF. جرّب "نسخة للطباعة" بدالها.', 'Could not build the PDF. Try "Print version" instead.'), true);
   }
+  renderSuggestions(area);
 }
 
 function printVersion(area) {
