@@ -198,31 +198,35 @@ def too_similar(a, b, limit=0.45):
 
 
 # ---------------------------------------------------------------- queries
+FALLBACK_QUERIES = {
+    'en': ['zero-based budgeting method steps', '50/30/20 rule how it works',
+           'variance analysis budget vs actual', 'break-even calculation for a student project',
+           'cash flow forecast template small project', 'risk register nonprofit project',
+           'optimism bias in budgeting', 'emergency fund how much to save'],
+    'ar': ['طرق إعداد ميزانية للطلاب خطوة بخطوة', 'كيف أحسب نقطة التعادل لمشروع صغير',
+           'خطوات بناء صندوق طوارئ', 'تحليل فروق الميزانية الشهرية',
+           'إدارة التدفق النقدي لمشروع صغير', 'مخاطر الميزانية وكيف نتعامل معها'],
+}
+
+
 def plan_queries(team, request, lang):
     try:
-        raw = team.ask_fast(QUERY_RULES + '\nWrite the queries in a mix of Arabic and English; '
-                            'the operator request may be in either.', request)
+        target = 'Egyptian Arabic' if lang == 'ar' else 'English'
+        raw = team.ask_fast(QUERY_RULES + '\nWrite every query in ' + target + ': the deck cites these '
+                            'sources, so they have to be readable in that language.', request)
         doc = json_block(raw) or {}
         queries = [clean_text(q, 90) for q in doc.get('queries', []) if isinstance(q, str)]
     except Exception:
         queries = []
     queries = list(dict.fromkeys(q for q in queries if len(q) >= 3))
-    if len(queries) < 4:
-        # A deterministic fallback keeps the session moving without inventing content.
+    # A deck cites sources its readers can read, so the queries follow the deck's language.
+    want_arabic = lang == 'ar'
+    matching = [q for q in queries if bool(re.search('[\u0600-\u06ff]', q)) == want_arabic]
+    if len(matching) < 4:
         base = clean_text(request, 90)
-        queries = list(dict.fromkeys(queries + [
-            base,
-            'zero-based budgeting method steps',
-            '50/30/20 rule how it works',
-            'variance analysis budget vs actual',
-            'break-even calculation for a student project',
-            'cash flow forecast template small project',
-            'risk register nonprofit project',
-            'optimism bias in budgeting',
-            'طرق إعداد ميزانية للطلاب خطوة بخطوة',
-            'كيف أحسب نقطة التعادل لمشروع صغير',
-        ]))
-    return queries[:10]
+        extra = ([base] if bool(re.search('[\u0600-\u06ff]', base)) == want_arabic else [])
+        matching = list(dict.fromkeys(matching + extra + FALLBACK_QUERIES[lang]))
+    return matching[:10]
 
 
 # ---------------------------------------------------------------- search
@@ -295,8 +299,11 @@ def pick_sources(rows, lang):
                        'numbers': len(numbers_in(content)),
                        'region': region_of({'host': urlsplit(url).hostname, 'title': title,
                                             'content': content})})
-    picked.sort(key=lambda item: (item['region'] == 'regional',
-                                 item['score'] + min(item['numbers'], 12) * 0.02), reverse=True)
+    def same_language(item):
+        arabic = bool(re.search('[\u0600-\u06ff]', item['title']))
+        return arabic == (lang == 'ar')
+    picked.sort(key=lambda item: (same_language(item), item['region'] == 'regional',
+                                  item['score'] + min(item['numbers'], 12) * 0.02), reverse=True)
     return picked[:MAX_SOURCES]
 
 
@@ -410,7 +417,7 @@ def wrong_language(text, lang):
     return lang == 'ar' and latin_share(text) > LATIN_LIMIT
 
 
-def sanitise_deck(doc, findings, sources, lang='en', report=None):
+def sanitise_deck(doc, findings, sources, lang='en', report=None, thin=None):
     """Validate the teaching deck: named methods, cited steps, and clearly illustrative example tables."""
     valid_ids = {fact['id'] for fact in findings}
     source_of = {fact['id']: fact.get('refs') or [] for fact in findings}
@@ -562,6 +569,8 @@ def sanitise_deck(doc, findings, sources, lang='en', report=None):
     # reach three items is dropped instead of shown thin.
     for key in ('checklist', 'questions', 'limits'):
         if len(deck[key]) < 3:
+            if thin is not None:
+                thin.append(key)
             deck[key] = []
     return deck
 
@@ -594,8 +603,10 @@ def write_deck(team, request, findings, sources, lang, emit):
                 break
     if not doc:
         raise ValueError('the writer returned no JSON')
-    dropped = []
-    deck = sanitise_deck(doc, findings, sources, lang=lang, report=dropped)
+    dropped, thin = [], []
+    deck = sanitise_deck(doc, findings, sources, lang=lang, report=dropped, thin=thin)
+    if thin:
+        deck = fill_thin_sections(team, deck, thin, findings, sources, lang, prompt)
     if dropped:
         # One more try at the sections that came back in the wrong language.
         retry = dict(doc)
@@ -617,10 +628,40 @@ def write_deck(team, request, findings, sources, lang, emit):
     return deck
 
 
+THIN_SECTIONS = {'checklist': 4, 'questions': 3, 'limits': 3}
+
+
+def fill_thin_sections(team, deck, keys, findings, sources, lang, prompt):
+    """Ask once more for a section that came back with one or two lines, before dropping it."""
+    wanted = ', '.join(f'{key}: at least {THIN_SECTIONS[key]} items' for key in keys)
+    shape = ('{"checklist":[{"text":"a check the team can tick off","refs":[1]}],'
+             '"questions":[{"text":"a question worth discussing"}],'
+             '"limits":[{"text":"what these sources cannot tell us"}]}')
+    language = ('Egyptian Arabic (Arabic script), keeping English technical terms as they are.'
+                if lang == 'ar' else 'English')
+    ask = ('These sections came back with too few items: ' + ', '.join(keys) + '. '
+           'Write them again with ' + wanted + ', every item a full sentence, and every checklist item '
+           'carrying the refs of the finding it came from. Reply with JSON only, shape ' + shape + '. '
+           'Write every sentence in ' + language + '.')
+    try:
+        raw = team.ask_deep(ask, prompt, 1400)
+        part = json_block(raw)
+    except Exception:
+        return deck
+    if not isinstance(part, dict):
+        return deck
+    again = sanitise_deck({key: part.get(key) for key in keys}, findings, sources, lang=lang)
+    for key in keys:
+        if len(again.get(key) or []) >= 3:
+            deck[key] = again[key]
+    return deck
+
+
 def localise_sources(team, sources, lang):
     """Source titles in the deck's own language; the link stays exactly as the search returned it."""
     items = [{'n': source['number'], 'title': clean_text(source.get('title'), 120)}
              for source in sources[:12] if source.get('number')]
+    urls = {source['number']: source.get('url') or '' for source in sources[:12] if source.get('number')}
     if not items:
         return []
     target = 'Egyptian Arabic (Arabic script)' if lang == 'ar' else 'English'
@@ -651,7 +692,7 @@ def localise_sources(team, sources, lang):
         title = clean_text(row.get('title'), 120)
         if not title or wrong_language(title, lang):
             continue
-        out.append({'n': number, 'title': title})
+        out.append({'n': number, 'title': title, 'url': urls.get(number, '')})
     return out
 
 
@@ -724,57 +765,63 @@ def build(data, emit):
         raise ValueError(loc(lang, 'ملف السيشن محتاج مفتاح بحث (Tavily) عشان يجيب مصادر حقيقية.',
                              'A session deck needs the search key (Tavily) to fetch real sources.'))
     notes = []
+    decks, failed, sources_for, findings_for, queries_for, used_for = {}, {}, {}, {}, {}, {}
 
-    emit('progress', loc(lang, 'بنحوّل الطلب لأسئلة بحث…', 'Turning the request into search queries…'))
-    queries = plan_queries(team, request, lang)
-    emit('queries', queries)
-
-    emit('progress', loc(lang, 'بندور على مصادر حقيقية…', 'Searching for real sources…'))
-    rows, used = run_search(provider, queries, lang, emit)
-    for index, source in enumerate(pick_sources(rows, lang), 1):
-        source['number'] = index
-    sources = pick_sources(rows, lang)
-    for index, source in enumerate(sources, 1):
-        source['number'] = index
-    if len(sources) < MIN_SOURCES:
-        notes.append(loc(lang, f'المصادر القابلة للاستخدام {len(sources)} بس، والهدف من ١٠ لـ ١٥.',
-                         f'Only {len(sources)} usable sources came back; the target was {MIN_SOURCES} to {MAX_SOURCES}.'))
-    if not sources:
-        raise ValueError(loc(lang, 'مفيش مصادر حقيقية رجعت من البحث، فمش هنكتب ملف من غيرها.',
-                             'No real sources came back from the search, so the deck cannot be written.'))
-    emit('sources', [{'number': s['number'], 'title': s['title'], 'url': s['url'], 'host': s['host']}
-                     for s in sources])
-
-    emit('progress', loc(lang, 'بنستخرج الأرقام والأمثلة من كل مصدر…',
-                         'Pulling figures, frameworks and examples out of every source…'))
-    findings = extract_findings(team, sources[:12], lang, emit)
-    if not findings:
-        raise ValueError(loc(lang, 'المصادر مكنش فيها حقائق قابلة للاستخدام، فمش هنكتب سلايدات فاضية.',
-                             'The sources held no usable facts, so the deck would have been empty.'))
-    emit('findings', findings)
-
-    decks, failed = {}, {}
+    # Each deck searches in its own language, so an English deck cites English sources
+    # and an Arabic deck cites Arabic ones instead of translated titles.
     for code in ('en', 'ar'):
-        emit('progress', loc(lang, 'بنكتب سلايدات ' + ('الإنجليزي' if code == 'en' else 'العربي') + ' من الحقائق…',
-                             f'Writing the {code.upper()} slides from the findings…'))
+        label = 'الإنجليزي' if code == 'en' else 'العربي'
         try:
+            emit('progress', loc(lang, f'بنحوّل الطلب لأسئلة بحث {label}…',
+                                 f'Turning the request into {code.upper()} search queries…'))
+            queries = plan_queries(team, request, code)
+            emit('queries', queries)
+            emit('progress', loc(lang, f'بندور على مصادر {label}…',
+                                 f'Searching for {code.upper()} sources…'))
+            rows, used = run_search(provider, queries[:6], code, emit)
+            sources = pick_sources(rows, code)
+            for index, source in enumerate(sources, 1):
+                source['number'] = index
+            if not sources:
+                raise ValueError('no usable sources came back')
+            if len(sources) < MIN_SOURCES:
+                notes.append(loc(lang,
+                                 f'مصادر {label} القابلة للاستخدام {len(sources)} بس، والهدف من ١٠ لـ ١٥.',
+                                 f'Only {len(sources)} usable {code.upper()} sources came back; '
+                                 f'the target was {MIN_SOURCES} to {MAX_SOURCES}.'))
+            emit('sources', [{'number': s['number'], 'title': s['title'], 'url': s['url'],
+                              'host': s['host']} for s in sources])
+            emit('progress', loc(lang, f'بنستخرج الأرقام والأمثلة من كل مصدر {label}…',
+                                 f'Pulling figures, frameworks and examples out of every {code.upper()} source…'))
+            findings = extract_findings(team, sources[:12], code, emit)
+            if not findings:
+                raise ValueError('the sources held no usable facts')
+            emit('findings', findings)
+            emit('progress', loc(lang, f'بنكتب سلايدات {label} من الحقائق…',
+                                 f'Writing the {code.upper()} slides from the findings…'))
             decks[code] = write_deck(team, request, findings, sources, code, emit)
+            sources_for[code], findings_for[code] = sources, findings
+            queries_for[code], used_for[code] = queries, used
         except Exception as ex:
             failed[code] = str(ex)[:200]
-            notes.append(loc(lang, f'نسخة {code} متكتبتش: {failed[code]}', f'The {code} deck failed: {failed[code]}'))
+            notes.append(loc(lang, f'نسخة {code} متكتبتش: {failed[code]}',
+                             f'The {code} deck failed: {failed[code]}'))
     if not decks:
         raise ValueError(loc(lang, 'الكتابة فشلت في اللغتين، فمفيش ملف يتعمل.',
                              'Writing failed in both languages, so there is no deck to build.'))
 
+    primary = 'ar' if 'ar' in decks and deck_score(decks['ar']) >= deck_score(decks.get('en', decks['ar'])) else 'en'
     if data.get('want_images'):
         try:
-            attach_images(decks, lang, notes, sources, emit)
+            attach_images(decks, lang, notes, sources_for.get(primary, []), emit)
         except Exception as ex:
-            notes.append(loc(lang, f'الصور متجابتش: {str(ex)[:120]}', f'The photos did not load: {str(ex)[:120]}'))
+            notes.append(loc(lang, f'الصور متجابتش: {str(ex)[:120]}',
+                             f'The photos did not load: {str(ex)[:120]}'))
 
-    primary = 'ar' if 'ar' in decks and deck_score(decks['ar']) >= deck_score(decks.get('en', decks['ar'])) else 'en'
+    deck, sources = decks[primary], sources_for.get(primary, [])
+    findings, queries = findings_for.get(primary, []), queries_for.get(primary, [])
     answer_parts = []
-    for strategy in decks[primary]['strategies']:
+    for strategy in deck['strategies']:
         answer_parts.append(strategy['name'] + ':')
         if strategy['what']:
             answer_parts.append(strategy['what'])
@@ -786,8 +833,9 @@ def build(data, emit):
         'sources': [{'title': s['title'], 'url': s['url']} for s in sources],
         'findings': findings,
         'queries': queries,
-        'coverage': {'queries': len(queries), 'searched': used, 'sources': len(sources),
-                     'findings': len(findings)},
+        'coverage': {'queries': len(queries), 'searched': used_for.get(primary, 0),
+                     'sources': len(sources), 'findings': len(findings),
+                     'languages': sorted(decks)},
         'notes': notes,
         'method': 'search+ai',
     }

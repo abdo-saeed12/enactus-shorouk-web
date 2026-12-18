@@ -1429,15 +1429,11 @@
     const sessionDeck = doc.deck && doc.deck[doc.lang];
     if (sessionDeck) {
       const entries = await renderSessionDeck(sessionDeck, doc);
-      const list = numberSources(doc.turns);
-      const local = sessionDeck.sources || [];
-      if (local.length) {
-        const titles = new Map(local.map(item => [item.n, item.title]));
-        for (const entry of list) {
-          const title = titles.get(entry.number);
-          if (title) entry.title = title;
-        }
-      }
+      /* Each deck carries its own sources, already in the deck's language. */
+      const own = (sessionDeck.sources || []).filter(item => item && item.url);
+      const list = own.length
+        ? own.map(item => ({number: item.n, title: item.title || item.url, url: item.url}))
+        : numberSources(doc.turns);
       if (list.length) sourcesSlide(list);
       agendaSlide([]);
       slides.splice(1, 0, slides.pop());
