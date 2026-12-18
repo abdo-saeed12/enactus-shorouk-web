@@ -13,25 +13,26 @@ import pipeline
 import places
 import research
 import scout
+import session_deck
 import workspace_tools
 from localization import loc
 
 AREAS = {
-    'home': {'role': 'general', 'tools': ('ask', 'scout', 'research', 'feedback', 'translate')},
+    'home': {'role': 'general', 'tools': ('ask', 'session', 'scout', 'research', 'feedback', 'translate')},
     'projects': {'role': 'projects',
-                 'tools': ('scout', 'validation', 'assessment', 'compare', 'evidence',
+                 'tools': ('session', 'scout', 'validation', 'assessment', 'compare', 'evidence',
                            'research', 'feedback', 'translate')},
     'branding': {'role': 'branding',
-                 'tools': ('ask', 'campaign', 'design', 'copy', 'review', 'calendar',
+                 'tools': ('ask', 'session', 'campaign', 'design', 'copy', 'review', 'calendar',
                            'scout', 'research', 'feedback', 'translate')},
     'prfr': {'role': 'partners',
-             'tools': ('ask', 'press', 'sponsor', 'outreach', 'budget', 'event', 'media',
+             'tools': ('ask', 'session', 'press', 'sponsor', 'outreach', 'budget', 'event', 'media',
                        'scout', 'research', 'feedback', 'translate')},
     'presentation': {'role': 'presentation',
-                     'tools': ('ask', 'outline', 'story', 'judges', 'notes', 'layout',
+                     'tools': ('ask', 'session', 'outline', 'story', 'judges', 'notes', 'layout',
                                'scout', 'research', 'feedback', 'translate')},
     'hr': {'role': 'hr',
-           'tools': ('ask', 'interview', 'rubric', 'roles', 'onboarding',
+           'tools': ('ask', 'session', 'interview', 'rubric', 'roles', 'onboarding',
                      'scout', 'research', 'feedback', 'translate')},
 }
 
@@ -58,6 +59,7 @@ AREA_LABELS = {
 
 TOOL_LABELS = {
     'ask': ('اسأل الفريق', 'Ask the team'),
+    'session': ('ملف سيشن كامل', 'Full session deck'),
     'scout': ('استكشاف المشاريع', 'Project Scout'),
     'validation': ('التحقق من المشكلة', 'Problem validation'),
     'assessment': ('تقييم الاحتياج', 'Needs assessment'),
@@ -93,6 +95,8 @@ TOOL_LABELS = {
 
 TOOL_HINTS = {
     'ask': ('اكتب طلبك عادي، الفريق هيرتّب الشغل بنفسه.', 'Type your request, the team will organise the work.'),
+    'session': ('اكتب موضوع السيشن. هنعمل بحث حقيقي، نجيب ١٠–١٥ مصدر، نستخرج الأرقام والأمثلة، ونكتب ملف ١٢–١٦ سلايد.',
+                 'Type the session topic. We search for real, keep 10 to 15 sources, pull the numbers and examples, and write a 12 to 16 slide deck.'),
     'scout': ('وصف المشكلة والمدينة، وهنرجّعلك أدلة ومصادر وصور توثّق الموضوع.', 'Describe the problem and the city. You get evidence, sources and images that document it.'),
     'validation': ('نفس البحث، بس بيركّز على إزاي تتأكد إن المشكلة حقيقية.', 'Same search, focused on how to check whether the problem is real.'),
     'assessment': ('نفس البحث، بس بيركّز على مين بيتأثر وقد إيه.', 'Same search, focused on who is affected and how much.'),
@@ -275,6 +279,8 @@ def run(data, emit):
         result = scout.run({'language': lang, 'text': text, 'place': place, 'focus': focus,
                             'links': [], 'use_ai': has_key()}, emit)
         result.setdefault('kind', 'scout')
+    elif tool == 'session':
+        result = session_deck.build({'language': lang, 'text': text}, emit)
     elif tool == 'feedback':
         result = pipeline.feedback({'text': text, 'use_ai': has_key(), 'language': lang}, emit)
         result['kind'] = 'feedback'

@@ -14,6 +14,8 @@ ai.py — فريق Enactus الشروق + الاتصال بالـ 3 شركات. 
 
 import json
 import os
+import re
+import time
 import urllib.error
 import urllib.request
 from localization import OUTPUT_AR, OUTPUT_EN, loc
@@ -118,6 +120,13 @@ TEAM = {
 # لو مفتاح شركة ناقص، الـ agent بيشتغل على الموديل ده بدالها.
 FALLBACK = {"provider": "gemini", "model": "gemini-3.1-flash-lite"}
 
+# أي مزوّد متاح يشتغل: الترتيب هو الأفضلية، واللي معاه مفتاح بس هو اللي بيتنادى.
+PROVIDER_ORDER = ("gemini", "groq", "openrouter")
+# شغل سريع ورخيص: توليد الاستعلامات وتلخيص المصادر.
+FAST_MODELS = {"groq": "openai/gpt-oss-20b", "gemini": "gemini-3.1-flash-lite", "openrouter": "openrouter/free"}
+# الكتابة النهائية: الجودة أهم من السرعة.
+DEEP_MODELS = {"gemini": "gemini-3.1-flash-lite", "groq": "openai/gpt-oss-20b", "openrouter": "openrouter/free"}
+
 # كل worker بياخد السطر ده معاه، عشان كلهم يردّوا بنفس اللغة والشكل.
 LANGUAGE_RULE = (
     "Always write in Egyptian Arabic (Arabic script), short and practical, "
@@ -153,29 +162,48 @@ def load_keys():
     return keys
 
 
+# بعض الشركات بترفض طلبات من غير User-Agent واضح (Groq بترجع 403 من Cloudflare).
+UA = "EnactusShorouk/1.7 (student team workspace; +https://enactus-shorouk-web.onrender.com)"
+
+
 def _post(url, headers, body, provider, timeout=45):
     req = urllib.request.Request(
         url,
         data=json.dumps(body).encode("utf-8"),
-        headers=headers,
+        headers={"User-Agent": UA, "Accept": "application/json", **headers},
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read(750_000).decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        raw = e.read(10_000).decode("utf-8", "ignore")
-        msg = raw
+    attempt = 0
+    while True:
         try:
-            msg = json.loads(raw)["error"]["message"]
-        except Exception:
-            pass
-        raise ProviderError(e.code, msg, provider) from None
-    except urllib.error.URLError as e:
-        raise ProviderError(0, f"مش قادر أوصل للنت: {e.reason}", provider) from None
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read(750_000).decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            raw = e.read(10_000).decode("utf-8", "ignore")
+            msg = raw
+            try:
+                msg = json.loads(raw)["error"]["message"]
+            except Exception:
+                pass
+            # الحد المجاني بيقيس التوكنز في الدقيقة، فبنستنى زي ما الشركة بتقول ونعيد.
+            if e.code in (429, 503) and attempt < 4:
+                wait = 8 + attempt * 8
+                found = re.search(r"in (\d+(?:\.\d+)?)s", msg or "")
+                if found:
+                    wait = min(45.0, float(found.group(1)) + 1.5)
+                time.sleep(wait)
+                attempt += 1
+                continue
+            raise ProviderError(e.code, msg, provider) from None
+        except urllib.error.URLError as e:
+            if attempt < 2:
+                time.sleep(4 + attempt * 4)
+                attempt += 1
+                continue
+            raise ProviderError(0, f"مش قادر أوصل للنت: {e.reason}", provider) from None
 
 
-def call(provider, model, system, user_text, key):
+def call(provider, model, system, user_text, key, max_tokens=2500):
     """نداء واحد. بيرجع نص الرد، أو بيرفع ProviderError برسالة مفهومة."""
     p = PROVIDERS[provider]
 
@@ -183,7 +211,7 @@ def call(provider, model, system, user_text, key):
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user_text}]}],
-            "generationConfig": {"maxOutputTokens": 2500, "thinkingConfig": {"thinkingLevel": "LOW"}},
+            "generationConfig": {"maxOutputTokens": max_tokens, "thinkingConfig": {"thinkingLevel": "LOW"}},
         }
         data = _post(
             p["url"].format(model=model),
@@ -207,12 +235,14 @@ def call(provider, model, system, user_text, key):
     # الشركات اللي بتتكلم بنفس لغة OpenAI (Groq و OpenRouter)
     body = {
         "model": model,
-        "max_completion_tokens": 2700,
+        "max_completion_tokens": max_tokens,
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": user_text},
         ],
     }
+    if model.startswith("openai/gpt-oss"):
+        body["reasoning_effort"] = "low"
     headers = {"Content-Type": "application/json", "Authorization": "Bearer " + key}
     if provider == "openrouter":
         body["max_tokens"] = body.pop("max_completion_tokens")
@@ -246,14 +276,20 @@ class Team:
             provider, model = cfg["provider"], cfg["model"]
             key = self.keys.get(provider, "")
 
-            # مفيش مفتاح الشركة؟ نروح على Gemini لو موجود.
-            if not key and provider != FALLBACK["provider"] and self.keys.get(FALLBACK["provider"]):
-                self.notes.append(
-                    loc(self.language, f"{who}: مفيش مفتاح {provider}، هيشتغل على Gemini",
-                        f"{who}: no {provider} key, using Gemini") + f" · {FALLBACK['model']}"
-                )
-                provider, model = FALLBACK["provider"], FALLBACK["model"]
-                key = self.keys[FALLBACK["provider"]]
+            # مفيش مفتاح الشركة؟ نروح على أي مزوّد متاح، Gemini الأول لو موجود.
+            if not key:
+                for alt in PROVIDER_ORDER:
+                    if self.keys.get(alt):
+                        self.notes.append(
+                            loc(self.language, f"{who}: مفيش مفتاح {provider}، هيشتغل على {alt}",
+                                f"{who}: no {provider} key, using {alt}") + f" · {model}"
+                        )
+                        provider = alt
+                        model = (FAST_MODELS.get(alt) if who == 'boss' else model) or FAST_MODELS[alt]
+                        if who != 'boss' and alt != cfg["provider"]:
+                            model = FAST_MODELS[alt]
+                        key = self.keys[alt]
+                        break
 
             self.routes[who] = {"provider": provider, "model": model, "key": key}
 
@@ -274,6 +310,39 @@ class Team:
         """بيحط معلومات الفريق (فولدر context) في system prompt كل agent."""
         context_block = ("\n\n--- Enactus Shorouk Academy team reference ---\n" + self.context) if self.context else ""
         return system + context_block + "\n\n" + loc(self.language, OUTPUT_AR, OUTPUT_EN)
+
+    def pick(self, order):
+        """أول مزوّد متاح من الترتيب، وموديله المناسب للشغل السريع."""
+        for name in order:
+            if self.keys.get(name):
+                return name, FAST_MODELS[name]
+        return None, None
+
+    def ask_fast(self, system, user_text, max_tokens=1400):
+        """شغل سريع ورخيص: استعلامات البحث وتلخيص المصادر، من غير ملفات الفريق."""
+        provider, model = self.pick(("groq", "gemini", "openrouter"))
+        if not provider:
+            raise ProviderError(0, "مفيش مفتاح", "")
+        text = call(provider, model, system, user_text, self.keys[provider], max_tokens)
+        self.calls += 1
+        self.per_provider[provider] = self.per_provider.get(provider, 0) + 1
+        return text
+
+    def system_plain(self, system):
+        """سياق الفريق من غير قاعدة لغة، عشان اللي بيكتب يختار لغة الملف بنفسه."""
+        block = ("\n\n--- Enactus Shorouk Academy team reference ---\n" + self.context) if self.context else ""
+        return system + block
+
+    def ask_deep(self, system, user_text, max_tokens=4000):
+        """الكتابة النهائية: موديل أعلى وميزانية توكنز أكبر."""
+        provider, _ = self.pick(("gemini", "groq", "openrouter"))
+        if not provider:
+            raise ProviderError(0, "مفيش مفتاح", "")
+        text = call(provider, DEEP_MODELS[provider], self.system_plain(system), user_text,
+                    self.keys[provider], max_tokens)
+        self.calls += 1
+        self.per_provider[provider] = self.per_provider.get(provider, 0) + 1
+        return text
 
     def ask(self, who, system, user_text):
         """بيرجع نص الرد من الموديل المسؤول عن الـ who ده."""

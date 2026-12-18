@@ -911,13 +911,22 @@ function documentFor(area, lang = 'en') {
       answer: result.answer || findingsText || found || '',
       place: result.place ? tr(places.find(g => g.id === result.place.governorate)?.ar || '', places.find(g => g.id === result.place.governorate)?.en || '') : '',
       sources: sources.slice(0, 12),
+      deck: result.deck || null,
     };
   });
   const template = pdfTemplate(used);
-  const subject = (s.turns[0] && s.turns[0].prompt ? String(s.turns[0].prompt).trim() : '');
+  let deck = null;
+  for (const turn of turns) {
+    if (turn.deck && turn.deck[lang]) deck = turn.deck;
+  }
+  const deckText = deck ? deck[lang] : null;
+  const subject = (deckText && deckText.subject)
+    ? String(deckText.subject).trim()
+    : (s.turns[0] && s.turns[0].prompt ? String(s.turns[0].prompt).trim() : '');
   return {
     lang,
     template,
+    deck,
     subject: subject.length > 110 ? subject.slice(0, 109).replace(/[\s,،.;]+$/, '') + '…' : subject,
     title: lang === 'en' ? info.en : info.ar,
     subtitle: lang === 'en' ? 'Draft for review — not an official document' : 'مسودة للمراجعة — مش مستند رسمي',

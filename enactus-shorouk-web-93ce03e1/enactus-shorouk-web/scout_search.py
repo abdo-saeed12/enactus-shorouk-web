@@ -52,7 +52,7 @@ class TavilySearch:
             raise ValueError('Oversized search result')
         return json.loads(content)
 
-    def free_budget(self):
+    def free_budget(self, cap=2):
         response = self._request('/usage')
         account = response['account']
         plan = str(account.get('current_plan', '')).strip().casefold()
@@ -67,7 +67,7 @@ class TavilySearch:
         key = response.get('key') or {}
         if type(key.get('limit')) is int and key['limit'] > 0 and type(key.get('usage')) is int:
             budget = min(budget, max(key['limit'] - key['usage'],0))
-        return min(budget,2)
+        return min(budget, cap)
 
     def search(self, query, *, domains=(), exclude=(), language='en'):
         payload = {'query':query,'search_depth':'basic','auto_parameters':False,'topic':'general',

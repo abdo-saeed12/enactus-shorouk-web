@@ -17,13 +17,17 @@
       templates: {brief: 'Session brief', assessment: 'Needs assessment', campaign: 'Campaign brief', deck: 'Presentation brief'},
       subtitle: 'Draft for review — not an official document', atAGlance: 'At a glance',
       signal: 'Signals', prior: 'Prior art', gap: 'Gaps', check: 'Field checks',
-      cont: 'continued'},
+      cont: 'continued', keyNumbers: 'The key numbers', framework: 'The framework',
+      example: 'A worked example', mistakes: 'Common mistakes', execution: 'How to run it',
+      checklist: 'Checklist', discuss: 'For discussion'},
     ar: {contents: 'في الملف', sections: 'أقسام', sources: 'المصادر', steps: 'خطوات جاية',
       findings: 'النتائج', chart: 'النتائج حسب النوع', citations: 'الاستشهادات', section: 'قسم',
       templates: {brief: 'ملف جلسة', assessment: 'تقييم احتياج', campaign: 'ملف حملة', deck: 'ملف عرض'},
       subtitle: 'مسودة للمراجعة — مش مستند رسمي', atAGlance: 'نظرة سريعة',
       signal: 'مؤشرات', prior: 'حلول سابقة', gap: 'مش مؤكد', check: 'خطوات تحقق',
-      cont: 'تكملة'},
+      cont: 'تكملة', keyNumbers: 'الأرقام الأساسية', framework: 'إطار العمل',
+      example: 'مثال محسوب', mistakes: 'أخطاء شائعة', execution: 'خطوات التنفيذ',
+      checklist: 'قائمة تحقق', discuss: 'للنقاش'},
   };
 
   let slides = [], ctx = null, docRef = null, t = T.en, pal = PALETTES.brief, rtl = false;
@@ -283,9 +287,9 @@
     });
   }
 
-  function kpiSlide(items) {
+  function kpiSlide(items, label) {
     newSlide();
-    const top = slideHead(t.atAGlance);
+    const top = slideHead(label || t.atAGlance);
     const avail = BODY_BOTTOM - top;
     const height = Math.min(400, avail);
     const y = blockTop(top, height);
@@ -298,8 +302,9 @@
       roundRect(x, y, width, 22, [28, 28, 0, 0], pal.gold);
       const pad = 44;
       if (item.icon) icon(item.icon, rtl ? x + 80 : x + width - 80, y + 108, 78, pal.accent);
+      const figure = fitNumber(item.value, width - pad * 2, 132);
       text(String(item.value), rtl ? x + width - pad : x + pad, y + height * 0.6,
-        {size: 132, weight: 700, color: pal.accent, align: rtl ? 'right' : 'left'});
+        {size: figure, weight: 700, color: pal.accent, align: rtl ? 'right' : 'left'});
       const labelLines = wrap(item.label, 30, 600, width - pad * 2);
       const lineHeight = 30 * 1.34;
       const lastBaseline = y + height - 34;
@@ -541,6 +546,308 @@
     });
   }
 
+  /* ---------- session deck: slides built from researched findings ---------- */
+  function drawChips(refs, x, y, alignRight, size) {
+    if (!refs || !refs.length) return 0;
+    const chipSize = size || 18;
+    const height = chipSize + 16;
+    let cursor = x;
+    let used = 0;
+    refs.slice(0, 4).forEach(number => {
+      const label = `[${number}]`;
+      ctx.font = font(chipSize, 600);
+      const width = ctx.measureText(label).width + 24;
+      const boxX = alignRight ? cursor - width : cursor;
+      roundRect(boxX, y - height + 6, width, height, height / 2, pal.tint);
+      text(label, alignRight ? cursor - 12 : cursor + 12, y,
+        {size: chipSize, weight: 600, color: pal.accent, align: alignRight ? 'right' : 'left'});
+      cursor = alignRight ? cursor - width - 8 : cursor + width + 8;
+      used += width + 8;
+    });
+    return used;
+  }
+
+  function fitNumber(value, maxWidth, start) {
+    let size = start || 74;
+    ctx.font = font(size, 700);
+    while (size > 22 && ctx.measureText(String(value)).width > maxWidth) {
+      size -= 4;
+      ctx.font = font(size, 700);
+    }
+    return size;
+  }
+
+  function numbersSlide(label, rows) {
+    newSlide();
+    const top = slideHead(label);
+    const list = rows.slice(0, 6);
+    const cols = Math.min(3, list.length);
+    const lines = Math.ceil(list.length / cols);
+    const gapX = 32, gapY = 26;
+    const width = (W - M * 2 - gapX * (cols - 1)) / cols;
+    const avail = BODY_BOTTOM - top;
+    const height = Math.min(300, (avail - gapY * (lines - 1)) / lines);
+    const startY = blockTop(top, height * lines + gapY * (lines - 1));
+    list.forEach((row, i) => {
+      const line = Math.floor(i / cols), col = i % cols;
+      const order = rtl ? cols - 1 - col : col;
+      const x = M + order * (width + gapX);
+      const y = startY + line * (height + gapY);
+      roundRect(x, y, width, height, 26, pal.soft);
+      const edge = rtl ? x + width - 36 : x + 36;
+      const align = rtl ? 'right' : 'left';
+      const figure = fitNumber(row.value, width - 72, 74);
+      text(String(row.value), edge, y + 116, {size: figure, weight: 700, color: pal.accent, align});
+      paragraph(row.label, edge, y + 168, width - 72, {size: 24, color: INK, leading: 1.35, align});
+      drawChips(row.refs, edge, y + height - 22, rtl, 18);
+    });
+  }
+
+  function numberedSteps(label, title, steps, opts) {
+    newSlide();
+    const top = slideHead(label, title, {size: 44});
+    const list = steps.slice(0, 6);
+    const avail = BODY_BOTTOM - top;
+    const rowH = Math.min(150, avail / Math.max(list.length, 1));
+    const size = rowH < 110 ? 24 : 27;
+    const x0 = rtl ? W - M - 34 : M + 34;
+    const textX = rtl ? W - M - 100 : M + 100;
+    const textWidth = W - M * 2 - 130;
+    let y = top + Math.max(0, (avail - rowH * list.length) / 2);
+    const first = y + rowH * 0.5;
+    if (list.length > 1) {
+      ctx.strokeStyle = LINE;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x0, first);
+      ctx.lineTo(x0, y + rowH * (list.length - 1) + rowH * 0.5);
+      ctx.stroke();
+    }
+    list.forEach((step, i) => {
+      const height = measure(step.text, size, 500, textWidth, 1.45);
+      const blockHeight = height + (step.refs && step.refs.length ? 34 : 0);
+      const centre = y + Math.max(rowH * 0.5, blockHeight * 0.5 + 20);
+      ctx.fillStyle = pal.accent;
+      ctx.beginPath();
+      ctx.arc(x0, centre, 30, 0, Math.PI * 2);
+      ctx.fill();
+      text(String(i + 1), x0, centre + 11, {size: 28, weight: 700, color: '#FFFFFF', align: 'center'});
+      const align = rtl ? 'right' : 'left';
+      const bodyY = centre - blockHeight / 2 + size * 0.9;
+      paragraph(step.text, textX, bodyY, textWidth, {size, weight: 500, color: INK, leading: 1.45, align});
+      if (step.refs && step.refs.length) drawChips(step.refs, textX, bodyY + height + 22, rtl, 17);
+      y += rowH;
+    });
+  }
+
+  function exampleSlide(label, example) {
+    newSlide();
+    const top = slideHead(label, example.title, {size: 46});
+    const lines = example.lines.slice(0, 4);
+    const avail = BODY_BOTTOM - top - 10;
+    const width = W - M * 2 - 40;
+    const textX = rtl ? W - M - 10 : M + 10;
+    const sizes = [30, 27, 25, 23];
+    const heights = lines.map((line, i) => {
+      const size = sizes[Math.min(i, sizes.length - 1)];
+      return size + measure(line.text, size, 400, width, 1.4) + (line.refs && line.refs.length ? 34 : 0);
+    });
+    const total = heights.reduce((sum, value) => sum + value, 0) + 26 * Math.max(lines.length - 1, 0) + 64;
+    const boxHeight = Math.min(avail, Math.max(total, avail * 0.62));
+    const y = blockTop(top, boxHeight);
+    roundRect(M - 30, y, W - (M - 30) * 2, boxHeight, 30, pal.soft);
+    let cursor = y + Math.max(34, (boxHeight - total) / 2);
+    lines.forEach((line, i) => {
+      const size = sizes[Math.min(i, sizes.length - 1)];
+      const height = paragraph(line.text, textX, cursor + size, width,
+        {size, color: INK, leading: 1.4, align: rtl ? 'right' : 'left'});
+      cursor += size + height;
+      if (line.refs && line.refs.length) {
+        drawChips(line.refs, textX, cursor + 24, rtl, 17);
+        cursor += 34;
+      }
+      cursor += 26;
+    });
+  }
+
+  function markedList(label, title, items, mark) {
+    newSlide();
+    const top = slideHead(label, title, {size: 44});
+    const list = items.slice(0, 6);
+    const avail = BODY_BOTTOM - top;
+    const textX = rtl ? W - M - 76 : M + 76;
+    const width = W - M * 2 - 110;
+    let size = list.length <= 3 ? 30 : 26;
+    const heights = () => list.map(item => size + measure(item.text, size, 500, width, 1.42)
+      + (item.refs && item.refs.length ? 34 : 0));
+    let total = heights().reduce((sum, value) => sum + value, 0) + 30 * Math.max(list.length - 1, 0);
+    while (total > avail && size > 20) {
+      size -= 2;
+      total = heights().reduce((sum, value) => sum + value, 0) + 30 * Math.max(list.length - 1, 0);
+    }
+    let cursor = top + Math.max(0, (avail - total) / 2);
+    const x0 = rtl ? W - M - 24 : M + 24;
+    list.forEach(item => {
+      const height = measure(item.text, size, 500, width, 1.42);
+      if (mark === 'check') {
+        roundRect(x0 - 20, cursor + 6, 40, 40, 8, null, pal.accent);
+        ctx.strokeStyle = pal.accent;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x0 - 10, cursor + 26);
+        ctx.lineTo(x0 - 2, cursor + 35);
+        ctx.lineTo(x0 + 12, cursor + 16);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = pal.accent;
+        ctx.beginPath();
+        ctx.arc(x0, cursor + 26, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x0 - 8, cursor + 18);
+        ctx.lineTo(x0 + 8, cursor + 34);
+        ctx.moveTo(x0 + 8, cursor + 18);
+        ctx.lineTo(x0 - 8, cursor + 34);
+        ctx.stroke();
+      }
+      paragraph(item.text, textX, cursor + size * 0.92, width,
+        {size, weight: 500, color: INK, leading: 1.42, align: rtl ? 'right' : 'left'});
+      cursor += size + height;
+      if (item.refs && item.refs.length) {
+        drawChips(item.refs, textX, cursor + 24, rtl, 17);
+        cursor += 34;
+      }
+      cursor += 30;
+    });
+  }
+
+  function questionsSlide(label, items) {
+    newSlide();
+    const top = slideHead(label, null);
+    const list = items.slice(0, 4);
+    const avail = BODY_BOTTOM - top;
+    const rowH = Math.min(150, avail / Math.max(list.length, 1));
+    const size = list.length <= 2 ? 40 : 32;
+    let y = top + Math.max(0, (avail - rowH * list.length) / 2);
+    list.forEach((item, i) => {
+      const centre = y + rowH * 0.5;
+      text(String(i + 1).padStart(2, '0'), rtl ? W - M : M, centre + 10,
+        {size: 40, weight: 700, color: pal.gold, align: rtl ? 'right' : 'left'});
+      const textX = rtl ? W - M - 90 : M + 90;
+      const width = W - M * 2 - 110;
+      const height = measure(item.text, size, 500, width, 1.4);
+      paragraph(item.text, textX, centre - height / 2 + size * 0.85, width,
+        {size, weight: 500, color: INK, leading: 1.4, align: rtl ? 'right' : 'left'});
+      y += rowH;
+    });
+  }
+
+  /* a researched section: measured pagination, biggest type that fits, chips per point */
+  function deckSectionSlides(section, index) {
+    const points = section.points || [];
+    if (!points.length) return 0;
+    const bodyWidth = W * 0.68;
+    const leading = 1.45;
+    const LADDER = [[24, 20], [26, 22], [30, 26], [34, 30], [38, 34], [42, 38], [46, 42]];
+    const chipSpace = point => (point.refs && point.refs.length ? 34 : 0);
+    const heightsAt = (list, size) => list.map(point => measure(point.text, size, 500, bodyWidth, leading) + 24 + chipSpace(point));
+    const capacity = BODY_BOTTOM - 300;
+    const base = heightsAt(points, 24);
+
+    const groups = [];
+    let current = [], used = 0;
+    points.forEach((point, i) => {
+      if (current.length && used + base[i] > capacity) {
+        groups.push(current);
+        current = [];
+        used = 0;
+      }
+      current.push(point);
+      used += base[i];
+    });
+    if (current.length) groups.push(current);
+    // a page holding one leftover point reads as an empty slide: share the load instead
+    if (groups.length > 1 && groups[groups.length - 1].length === 1 && groups[groups.length - 2].length > 2) {
+      groups[groups.length - 1].unshift(groups[groups.length - 2].pop());
+    }
+
+    groups.forEach((group, gi) => {
+      newSlide();
+      accentBar();
+      text(`${t.section} ${index + 1}${gi ? ' \u00b7 ' + t.cont : ''}`, anchor(), 132,
+        {size: 22, weight: 600, color: pal.accent});
+      ctx.fillStyle = pal.gold;
+      ctx.fillRect(rtl ? W - M - 120 : M, 156, 120, 6);
+      let column = 240;
+      if (!gi) {
+        column = bigTitle(section.heading, column, {size: 56, width: W * 0.74});
+        column += 26;
+      } else {
+        column = bigTitle(section.heading, 240, {size: 40, width: W * 0.74, color: INK});
+        column += 26;
+      }
+      const room = BODY_BOTTOM - column;
+      let pick = LADDER[0];
+      let heights = base;
+      for (const size of LADDER) {
+        const trial = heightsAt(group, size[1]);
+        if (trial.reduce((sum, value) => sum + value, 0) <= room) {
+          pick = size;
+          heights = trial;
+        }
+      }
+      const total = heights.reduce((sum, value) => sum + value, 0);
+      column += Math.max(0, (room - total) / 2);
+      group.forEach(point => {
+        const size = pick[1];
+        const bulletX = rtl ? W - M - 6 : M + 6;
+        ctx.fillStyle = pal.gold;
+        ctx.beginPath();
+        ctx.arc(bulletX, column + 12, 7, 0, Math.PI * 2);
+        ctx.fill();
+        const textX = rtl ? W - M - 30 : M + 30;
+        const height = paragraph(point.text, textX, column + size * 0.9, bodyWidth,
+          {size, weight: 500, color: INK, leading, align: rtl ? 'right' : 'left'});
+        if (point.refs && point.refs.length) drawChips(point.refs, textX, column + size * 0.9 + height + 12, rtl, 17);
+        column += height + 24 + chipSpace(point);
+      });
+    });
+    return groups.length;
+  }
+
+  function renderSessionDeck(deck, doc) {
+    const entries = [];
+    docRef.subject = deck.subject || docRef.subject;
+    docRef.lede = deck.lede || docRef.lede;
+    coverSlide();
+    const icons = ['doc', 'chart', 'steps'];
+    if (deck.kpis && deck.kpis.length) {
+      kpiSlide(deck.kpis.map((item, i) => ({label: item.label, value: item.value, note: item.note,
+        icon: icons[i % icons.length]})), t.atAGlance, doc);
+    }
+    if (deck.numbers && deck.numbers.length) numbersSlide(t.keyNumbers, deck.numbers);
+    if (deck.framework && deck.framework.steps && deck.framework.steps.length >= 3) {
+      numberedSteps(t.framework, deck.framework.name, deck.framework.steps);
+    }
+    if (deck.example && deck.example.lines && deck.example.lines.length) {
+      exampleSlide(t.example, deck.example);
+    }
+    (deck.sections || []).forEach((section, i) => {
+      const before = slides.length;
+      const made = deckSectionSlides(section, i);
+      if (made) entries.push({title: section.heading, page: before + 2});
+    });
+    if (deck.mistakes && deck.mistakes.length) markedList(t.mistakes, null, deck.mistakes, 'cross');
+    if (deck.steps && deck.steps.length) numberedSteps(t.execution, null, deck.steps);
+    if (deck.checklist && deck.checklist.length) markedList(t.checklist, null, deck.checklist, 'check');
+    if (deck.questions && deck.questions.length) questionsSlide(t.discuss, deck.questions);
+    return entries;
+  }
+
   /* ---------- data ---------- */
   function summaryKey(value) {
     return String(value || '').replace(/^([0-9\u0660-\u0669]{1,2}[.)\-]|[-•*])\s+/, '').replace(/\s+/g, ' ').trim();
@@ -597,6 +904,19 @@
     pal = PALETTES[doc.template] || PALETTES.brief;
     rtl = doc.lang === 'ar';
     slides = [];
+    const sessionDeck = doc.deck && doc.deck[doc.lang];
+    if (sessionDeck) {
+      const entries = renderSessionDeck(sessionDeck, doc);
+      const list = numberSources(doc.turns);
+      if (list.length) sourcesSlide(list);
+      agendaSlide(entries.length ? entries : [{title: docRef.subject || docRef.title, page: 3}]);
+      slides.splice(1, 0, slides.pop());
+      slides.forEach((canvas, i) => {
+        ctx = canvas.getContext('2d');
+        slideFooter(i + 1);
+      });
+      return slides;
+    }
     const sources = numberSources(doc.turns);
     const steps = allSteps(doc.turns);
     const findings = allFindings(doc.turns);
