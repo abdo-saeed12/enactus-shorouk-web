@@ -892,10 +892,12 @@ function documentFor(area) {
     (result.sources || []).forEach(r => sources.push({title: r.title, url: r.url}));
     const labels = {signal: tr('مؤشرات على المشكلة', 'Signals of need'), prior_art: tr('حلول سابقة', 'Prior art'), gap: tr('مش مؤكد', 'Not established'), next_check: tr('خطوة تحقق', 'Next check')};
     const findings = (result.assessment || []).map(f => `${labels[f.kind] || ''}: ${f.text}`).join('\n\n');
+    const found = (result.results || []).slice(0, 6)
+      .map(r => `${r.title}${r.detail ? ' — ' + r.detail : ''}${r.excerpt ? '\n' + r.excerpt : ''}`).join('\n\n');
     return {
       prompt: turn.prompt,
       tool: tool ? tr(tool.ar, tool.en) : '',
-      answer: result.answer || findings || '',
+      answer: result.answer || findings || found || '',
       place: result.place ? tr(places.find(g => g.id === result.place.governorate)?.ar || '', places.find(g => g.id === result.place.governorate)?.en || '') : '',
       sources: sources.slice(0, 12),
     };
@@ -904,6 +906,8 @@ function documentFor(area) {
     lang: language,
     title: tr(info.ar, info.en),
     subtitle: tr('مسودة للمراجعة — مش مستند رسمي', 'Draft for review — not an official document'),
+    lede: tr('ملخص السيشن: الأسئلة اللي اتسألت، الردود، والمصادر اللي اتبنى عليها الشغل.',
+      'A summary of the session: the questions asked, the replies, and the sources behind them.'),
     org: 'ENACTUS SHOROUK',
     turns,
   };

@@ -1,9 +1,10 @@
-/* Session PDF: the browser shapes Arabic, canvas keeps the layout, jsPDF wraps the pages. */
+/* Session PDF: cover, contents, numbered sections and citations.
+   The browser shapes Arabic on canvas, jsPDF wraps the pages into one file. */
 (function () {
   'use strict';
-  const PAGE_W = 1240, PAGE_H = 1754, MARGIN = 100;
-  const C = {ink: '#241611', wine: '#7A0F0E', red: '#C31715', gold: '#FFC222',
-    brass: '#A9812F', stone: '#6B5B57', paper: '#FFFDF8', soft: '#FBF3E0'};
+  const PAGE_W = 1240, PAGE_H = 1754, MARGIN = 108;
+  const C = {ink: '#211712', wine: '#7A0F0E', red: '#C31715', gold: '#FFC222',
+    brass: '#A9812F', stone: '#6B5B57', paper: '#FFFDF8', soft: '#FBF3E0', line: '#E4D6B8'};
   const AR = /[\u0600-\u06ff]/;
   let pages = [], ctx = null, y = 0, docRef = null;
 
@@ -12,7 +13,7 @@
       : '"IBM Plex Sans Arabic", "IBM Plex Sans", Arial, sans-serif';
   }
 
-  function newPage() {
+  function newPage(blank) {
     const canvas = document.createElement('canvas');
     canvas.width = PAGE_W;
     canvas.height = PAGE_H;
@@ -22,12 +23,13 @@
     context.textBaseline = 'alphabetic';
     pages.push(canvas);
     ctx = context;
-    if (pages.length > 1) runningHeader();
-    y = pages.length > 1 ? 205 : MARGIN;
+    if (!blank && pages.length > 2) runningHeader();
+    y = pages.length > 2 ? 210 : MARGIN;
+    return canvas;
   }
 
   function ensure(height) {
-    if (y + height > PAGE_H - 170) newPage();
+    if (y + height > PAGE_H - 190) newPage();
   }
 
   function wrap(text, font, maxWidth) {
@@ -50,123 +52,256 @@
     return lines;
   }
 
-  function putLine(line, font, color, rtl, size) {
+  function putLine(line, font, color, rtl, step, x) {
     ctx.font = font;
     ctx.fillStyle = color;
     ctx.direction = rtl ? 'rtl' : 'ltr';
     ctx.textAlign = rtl ? 'right' : 'left';
-    ctx.fillText(line, rtl ? PAGE_W - MARGIN : MARGIN, y);
-    y += size;
+    ctx.fillText(line, x == null ? (rtl ? PAGE_W - MARGIN : MARGIN) : x, y + step * 0.78);
+    y += step;
   }
 
   function paragraph(text, opts) {
     const size = opts.size || 27;
     const weight = opts.weight || 400;
     const color = opts.color || C.ink;
-    const leading = opts.leading || 1.8;
+    const leading = opts.leading || 1.85;
     const gap = opts.gap == null ? 18 : opts.gap;
     const font = `${weight} ${size}px ${family(Boolean(opts.title))}`;
     const rtl = AR.test(text);
     const lines = wrap(text, font, PAGE_W - MARGIN * 2);
     const lineHeight = size * leading;
     for (const line of lines) {
-      ensure(lineHeight + 10);
+      ensure(lineHeight + 12);
       putLine(line, font, color, rtl, lineHeight);
     }
     y += gap;
   }
 
+  function heading(text, level) {
+    const size = level === 1 ? 40 : 29;
+    const font = `${level === 1 ? 700 : 600} ${size}px ${family(level === 1)}`;
+    const rtl = AR.test(text);
+    const lines = wrap(text, font, PAGE_W - MARGIN * 2);
+    ensure(size * 2.4);
+    y += level === 1 ? 14 : 12;
+    for (const line of lines) putLine(line, font, C.wine, rtl, size * 1.35);
+    y += 10;
+  }
+
   function rule(color, thickness, width) {
-    ensure(20);
-    ctx.fillStyle = color;
+    ensure(18);
+    ctx.fillStyle = color || C.brass;
     const w = width || PAGE_W - MARGIN * 2;
     const rtl = AR.test(docRef.title);
     ctx.fillRect(rtl ? PAGE_W - MARGIN - w : MARGIN, y, w, thickness || 2);
-    y += (thickness || 2) + 26;
+    y += (thickness || 2) + 24;
   }
 
   function runningHeader() {
-    ctx.font = `600 21px ${family(false)}`;
+    ctx.font = `600 20px ${family(false)}`;
     ctx.fillStyle = C.stone;
-    ctx.direction = AR.test(docRef.title) ? 'rtl' : 'ltr';
-    ctx.textAlign = ctx.direction === 'rtl' ? 'right' : 'left';
-    ctx.fillText(docRef.title, ctx.direction === 'rtl' ? PAGE_W - MARGIN : MARGIN, 105);
+    const rtl = AR.test(docRef.title);
+    ctx.direction = rtl ? 'rtl' : 'ltr';
+    ctx.textAlign = rtl ? 'right' : 'left';
+    ctx.fillText(docRef.title, rtl ? PAGE_W - MARGIN : MARGIN, 110);
     ctx.direction = 'ltr';
     ctx.textAlign = 'left';
     ctx.fillStyle = C.brass;
-    ctx.fillText(docRef.org, PAGE_W - MARGIN - ctx.measureText(docRef.org).width, 105);
-    ctx.fillStyle = C.brass;
-    ctx.fillRect(MARGIN, 130, PAGE_W - MARGIN * 2, 1);
+    ctx.font = `600 17px ${family(false)}`;
+    const orgWidth = ctx.measureText(docRef.org).width;
+    ctx.fillText(docRef.org, rtl ? MARGIN : PAGE_W - MARGIN - orgWidth, 110);
+    ctx.fillStyle = C.line;
+    ctx.fillRect(MARGIN, 138, PAGE_W - MARGIN * 2, 1);
   }
 
-  function quoteBlock(text) {
-    const size = 30, leading = 1.6;
+  function cover() {
+    const rtl = AR.test(docRef.title);
+    ctx.fillStyle = C.red;
+    ctx.fillRect(0, 0, PAGE_W, 18);
+    y = 260;
+    paragraph(docRef.org, {size: 23, weight: 600, color: C.red, gap: 40, leading: 1.6});
+    paragraph(docRef.title, {size: 74, weight: 700, color: C.wine, gap: 26, leading: 1.2, title: true});
+    const stamp = new Date().toLocaleDateString(docRef.lang === 'en' ? 'en-GB' : 'ar-EG',
+      {year: 'numeric', month: 'long', day: 'numeric'});
+    paragraph(stamp, {size: 27, color: C.stone, gap: 8, leading: 1.6});
+    paragraph(docRef.subtitle, {size: 24, color: C.stone, gap: 26, leading: 1.6});
+    rule(C.brass, 3, 260);
+    y += 10;
+    paragraph(docRef.lede, {size: 25, color: C.ink, gap: 20, leading: 1.85});
+    y += 20;
+    const meta = [];
+    if (docRef.turns.length) meta.push(docRef.lang === 'en'
+      ? `${docRef.turns.length} sections` : `${docRef.turns.length} أقسام`);
+    if (docRef.sourceCount) meta.push(docRef.lang === 'en'
+      ? `${docRef.sourceCount} sources` : `${docRef.sourceCount} مصدر`);
+    if (meta.length) paragraph(meta.join(' · '), {size: 22, color: C.brass, gap: 0, leading: 1.6});
+    ctx.fillStyle = C.red;
+    ctx.fillRect(0, PAGE_H - 18, PAGE_W, 18);
+  }
+
+  function contents(entries) {
+    const canvas = pages[1];
+    const c = canvas.getContext('2d');
+    const saved = ctx;
+    ctx = c;
+    y = 230;
+    const rtl = AR.test(docRef.title);
+    const title = docRef.lang === 'en' ? 'Contents' : 'الفهرس';
+    ctx.font = `700 44px ${family(true)}`;
+    ctx.fillStyle = C.wine;
+    ctx.direction = rtl ? 'rtl' : 'ltr';
+    ctx.textAlign = rtl ? 'right' : 'left';
+    ctx.fillText(title, rtl ? PAGE_W - MARGIN : MARGIN, y);
+    y += 34;
+    ctx.fillStyle = C.brass;
+    ctx.fillRect(MARGIN, y, PAGE_W - MARGIN * 2, 2);
+    y += 52;
+    for (const entry of entries) {
+      const font = `500 24px ${family(false)}`;
+      ctx.font = font;
+      ctx.fillStyle = C.ink;
+      const label = `${entry.index} · ${entry.title}`;
+      const rtlLine = AR.test(label);
+      ctx.direction = rtlLine ? 'rtl' : 'ltr';
+      ctx.textAlign = rtlLine ? 'right' : 'left';
+      const startX = rtlLine ? PAGE_W - MARGIN : MARGIN;
+      ctx.fillText(label, startX, y);
+      const width = ctx.measureText(label).width;
+      ctx.fillStyle = C.brass;
+      ctx.font = `600 22px ${family(false)}`;
+      ctx.direction = 'ltr';
+      ctx.textAlign = 'right';
+      ctx.fillText(String(entry.page), PAGE_W - MARGIN, y);
+      const numberWidth = ctx.measureText(String(entry.page)).width;
+      // dotted leader between the label and the page number
+      const from = rtlLine ? PAGE_W - MARGIN - width - 14 : MARGIN + width + 14;
+      const to = PAGE_W - MARGIN - numberWidth - 14;
+      const left = Math.min(from, to), right = Math.max(from, to);
+      if (right - left > 8) {
+        ctx.fillStyle = '#DCCBA8';
+        for (let x = left; x < right; x += 12) ctx.fillRect(x, y - 5, 3, 2);
+      }
+      y += 46;
+      if (y > PAGE_H - 200) break;
+    }
+    ctx = saved;
+  }
+
+  function questionBlock(text) {
+    const size = 27, leading = 1.65;
     const font = `600 ${size}px ${family(false)}`;
-    const lines = wrap(text, font, PAGE_W - MARGIN * 2 - 56);
+    const lines = wrap(text, font, PAGE_W - MARGIN * 2 - 60);
     const lineHeight = size * leading;
-    const height = lines.length * lineHeight + 46;
+    const height = lines.length * lineHeight + 40;
     ensure(height + 40);
-    const top = y - 26;
+    const top = y - 24;
     const rtl = AR.test(text);
     ctx.fillStyle = C.soft;
-    ctx.fillRect(MARGIN - 22, top, PAGE_W - MARGIN * 2 + 44, height);
+    ctx.fillRect(MARGIN - 24, top, PAGE_W - MARGIN * 2 + 48, height);
     ctx.fillStyle = C.gold;
-    ctx.fillRect(rtl ? PAGE_W - MARGIN + 17 : MARGIN - 22, top, 5, height);
-    y = top + 34 + size;
+    ctx.fillRect(rtl ? PAGE_W - MARGIN + 18 : MARGIN - 24, top, 5, height);
+    y = top + 20;
     for (const line of lines) putLine(line, font, C.ink, rtl, lineHeight);
-    y = top + height + 26;
+    y = top + height + 24;
   }
 
-  function turn(turn, index) {
-    const labels = docRef.lang === 'en'
-      ? {question: `Question ${index + 1}`, sources: 'Sources'}
-      : {question: `السؤال ${index + 1}`, sources: 'المصادر'};
-    paragraph(labels.question, {size: 20, weight: 600, color: C.brass, gap: 8, leading: 1.5});
-    quoteBlock(turn.prompt);
-    if (turn.tool || turn.place) {
-      const meta = [turn.tool, turn.place].filter(Boolean).join(' · ');
-      paragraph(meta, {size: 20, color: C.stone, gap: 14, leading: 1.5});
+  function citations(list) {
+    if (!list || !list.length) return;
+    const label = docRef.lang === 'en' ? 'Citations' : 'الاستشهادات';
+    y += 6;
+    ctx.font = `600 21px ${family(false)}`;
+    ctx.fillStyle = C.brass;
+    const rtl = AR.test(label);
+    ctx.direction = rtl ? 'rtl' : 'ltr';
+    ctx.textAlign = rtl ? 'right' : 'left';
+    ctx.fillText(label, rtl ? PAGE_W - MARGIN : MARGIN, y + 18);
+    y += 40;
+    for (const item of list) {
+      const text = `[${item.number}] ${item.title || item.url}`;
+      paragraph(text, {size: 20, color: C.ink, gap: 4, leading: 1.55});
+      paragraph(item.url, {size: 16, color: C.stone, gap: 8, leading: 1.4});
     }
+  }
+
+  function section(turn, index) {
+    const startPage = pages.length;
+    const headingText = turn.tool || (docRef.lang === 'en' ? 'Conversation' : 'المحادثة');
+    ensure(180);
+    // number badge
+    const badgeSize = 44;
+    const rtl = AR.test(headingText);
+    const bx = rtl ? PAGE_W - MARGIN - badgeSize : MARGIN;
+    ctx.fillStyle = C.wine;
+    ctx.beginPath();
+    ctx.roundRect(bx, y + 2, badgeSize, badgeSize, 12);
+    ctx.fill();
+    ctx.fillStyle = '#FFF3E7';
+    ctx.font = `700 22px ${family(false)}`;
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(index + 1), bx + badgeSize / 2, y + 33);
+    ctx.textAlign = rtl ? 'right' : 'left';
+    ctx.direction = rtl ? 'rtl' : 'ltr';
+    ctx.fillStyle = C.wine;
+    ctx.font = `600 30px ${family(false)}`;
+    const titleX = rtl ? PAGE_W - MARGIN - badgeSize - 18 : MARGIN + badgeSize + 18;
+    ctx.fillText(headingText, titleX, y + 34);
+    y += 64;
+    rule(C.line, 1);
+    questionBlock(turn.prompt);
     for (const block of String(turn.answer || '').split(/\n+/)) {
-      if (!block.trim()) continue;
-      paragraph(block.trim(), {size: 26, color: C.ink, leading: 1.85, gap: 16});
+      const line = block.trim();
+      if (!line) continue;
+      const looksHeading = line.length < 70 && (/[:：]$/.test(line) || /^#{1,4}\s/.test(line) || /^\*\*.+\*\*$/.test(line));
+      if (looksHeading) {
+        heading(line.replace(/^#{1,4}\s*/, '').replace(/\*\*/g, ''), 2);
+      } else {
+        paragraph(line.replace(/^\*\*(.+)\*\*$/, '$1'), {size: 26, color: C.ink, leading: 1.9, gap: 16});
+      }
     }
-    if (turn.sources && turn.sources.length) {
-      y += 8;
-      paragraph(labels.sources, {size: 22, weight: 600, color: C.wine, gap: 8, leading: 1.5});
-      turn.sources.forEach((source, i) => {
-        paragraph(`${i + 1}. ${source.title || source.url}`, {size: 21, color: C.ink, gap: 2, leading: 1.5});
-        paragraph(source.url, {size: 17, color: C.stone, gap: 10, leading: 1.4});
-      });
-    }
-    y += 26;
+    citations(turn.citations);
+    y += 20;
     if (index < docRef.turns.length - 1) {
       ensure(30);
-      ctx.fillStyle = '#E4D6B8';
+      ctx.fillStyle = C.line;
       ctx.fillRect(MARGIN, y, PAGE_W - MARGIN * 2, 1);
-      y += 34;
+      y += 40;
+    }
+    return startPage;
+  }
+
+  function appendix(sources) {
+    if (!sources.length) return;
+    newPage();
+    heading(docRef.lang === 'en' ? 'Sources' : 'المصادر', 1);
+    rule(C.brass, 2, 180);
+    for (const source of sources) {
+      const text = `[${source.number}] ${source.title || source.url}`;
+      paragraph(text, {size: 22, color: C.ink, gap: 3, leading: 1.6});
+      paragraph(source.url, {size: 17, color: C.stone, gap: 12, leading: 1.45});
     }
   }
 
   function footer() {
     const rtl = AR.test(docRef.title);
-    const note = docRef.subtitle;
     const stamp = new Date().toLocaleDateString(docRef.lang === 'en' ? 'en-GB' : 'ar-EG',
       {year: 'numeric', month: 'long', day: 'numeric'});
     pages.forEach((canvas, i) => {
       const c = canvas.getContext('2d');
       c.fillStyle = C.red;
-      c.fillRect(0, PAGE_H - 12, PAGE_W, 12);
-      c.font = `500 19px ${family(false)}`;
+      c.fillRect(0, PAGE_H - 14, PAGE_W, 14);
+      c.font = `500 18px ${family(false)}`;
       c.fillStyle = C.stone;
       c.direction = rtl ? 'rtl' : 'ltr';
       c.textAlign = rtl ? 'right' : 'left';
-      c.fillText(`${note} · ${stamp}`, rtl ? PAGE_W - MARGIN : MARGIN, PAGE_H - 58);
+      c.fillText(`${docRef.subtitle} · ${stamp}`, rtl ? PAGE_W - MARGIN : MARGIN, PAGE_H - 60);
       c.direction = 'ltr';
       c.textAlign = 'left';
       c.fillStyle = C.brass;
       const label = `${i + 1} / ${pages.length}`;
-      c.fillText(label, PAGE_W - MARGIN - c.measureText(label).width, PAGE_H - 58);
+      const labelWidth = c.measureText(label).width;
+      c.fillText(label, rtl ? MARGIN : PAGE_W - MARGIN - labelWidth, PAGE_H - 60);
     });
   }
 
@@ -176,22 +311,41 @@
     return `enactus-${area}-${day}.pdf`.replace(/[\\/:*?"<>|]+/g, '-');
   }
 
+  function numberSources(turns) {
+    const index = new Map();
+    const list = [];
+    for (const turn of turns) {
+      turn.citations = [];
+      for (const source of turn.sources || []) {
+        const key = (source.url || '') + '|' + (source.title || '');
+        if (!index.has(key)) {
+          const entry = {number: list.length + 1, title: source.title, url: source.url};
+          index.set(key, entry);
+          list.push(entry);
+        }
+        const entry = index.get(key);
+        if (!turn.citations.some(item => item.number === entry.number)) turn.citations.push(entry);
+      }
+    }
+    return list;
+  }
+
   async function render(doc) {
     docRef = doc;
     pages = [];
-    newPage();
-    // Cover
-    ctx.fillStyle = C.red;
-    ctx.fillRect(0, 0, PAGE_W, 16);
-    y = MARGIN + 46;
-    paragraph(doc.org, {size: 22, weight: 600, color: C.red, gap: 30, leading: 1.6});
-    paragraph(doc.title, {size: 66, weight: 700, color: C.wine, gap: 22, leading: 1.25, title: true});
-    const stamp = new Date().toLocaleDateString(doc.lang === 'en' ? 'en-GB' : 'ar-EG',
-      {year: 'numeric', month: 'long', day: 'numeric'});
-    paragraph(stamp, {size: 26, color: C.stone, gap: 10, leading: 1.6});
-    paragraph(doc.subtitle, {size: 24, color: C.stone, gap: 22, leading: 1.6});
-    rule(C.brass, 3, 240);
-    for (let i = 0; i < doc.turns.length; i += 1) turn(doc.turns[i], i);
+    const sources = numberSources(doc.turns);
+    doc.sourceCount = sources.length;
+    newPage(true);
+    cover();
+    newPage(true);           // reserved for the contents page
+    newPage();               // first section starts on its own page
+    const entries = [];
+    doc.turns.forEach((turn, i) => {
+      const page = section(turn, i);
+      entries.push({index: i + 1, title: turn.tool || (doc.lang === 'en' ? 'Section' : 'قسم'), page});
+    });
+    appendix(sources);
+    contents(entries);
     footer();
     return pages;
   }
@@ -199,7 +353,7 @@
   async function ready() {
     try {
       await document.fonts.load('600 26px "IBM Plex Sans Arabic"');
-      await document.fonts.load('700 66px "Playfair Display"');
+      await document.fonts.load('700 74px "Playfair Display"');
       await document.fonts.ready;
     } catch {}
   }
@@ -235,38 +389,41 @@
     head.append(org, title, meta);
     article.append(head);
     doc.turns.forEach((turn, i) => {
-      const section = document.createElement('section');
-      section.className = 'print-turn';
+      const sectionEl = document.createElement('section');
+      sectionEl.className = 'print-turn';
+      const sectionTitle = document.createElement('h2');
+      sectionTitle.textContent = `${i + 1} · ${turn.tool || ''}`;
+      sectionEl.append(sectionTitle);
       const question = document.createElement('p');
       question.className = 'print-q';
       question.dir = 'auto';
       question.textContent = turn.prompt;
-      section.append(question);
+      sectionEl.append(question);
       for (const block of String(turn.answer || '').split(/\n+/)) {
         if (!block.trim()) continue;
         const line = document.createElement('p');
         line.dir = 'auto';
         line.textContent = block;
-        section.append(line);
+        sectionEl.append(line);
       }
-      if (turn.sources && turn.sources.length) {
+      if (turn.citations && turn.citations.length) {
+        const label = document.createElement('p');
+        label.className = 'print-cite-label';
+        label.textContent = doc.lang === 'en' ? 'Citations' : 'الاستشهادات';
+        sectionEl.append(label);
         const list = document.createElement('ul');
-        turn.sources.forEach(source => {
-          const item = document.createElement('li');
+        turn.citations.forEach(item => {
+          const li = document.createElement('li');
           const link = document.createElement('a');
-          link.href = source.url;
+          link.href = item.url;
           link.rel = 'noopener noreferrer';
-          link.textContent = source.title || source.url;
-          item.append(link);
-          list.append(item);
+          link.textContent = `[${item.number}] ${item.title || item.url}`;
+          li.append(link);
+          list.append(li);
         });
-        section.append(list);
+        sectionEl.append(list);
       }
-      article.append(section);
-      if (i < doc.turns.length - 1) {
-        const divider = document.createElement('hr');
-        article.append(divider);
-      }
+      article.append(sectionEl);
     });
     host.replaceChildren(article);
     window.print();

@@ -508,3 +508,7 @@ input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-
 .chat-output > .card{border-color:#e6d6b6;border-radius:16px;padding:15px 17px;}
 .chat-output .output-text{line-height:1.85;}
 .chat-prior{gap:4px;}
+@media print{
+  .print-turn h2{font-size:15pt;color:#7A0F0E;margin:0 0 5pt;}
+  .print-cite-label{color:#A9812F;font-weight:600;font-size:9pt;margin:9pt 0 2pt;}
+}
