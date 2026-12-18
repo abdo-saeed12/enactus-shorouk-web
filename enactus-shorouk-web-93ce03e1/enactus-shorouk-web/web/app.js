@@ -1,7 +1,8 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const AREAS = ['home', 'projects', 'branding', 'prfr', 'presentation', 'hr'];
-const MODES = [...AREAS, 'history'];
+const MODES = [...AREAS, 'history', 'settings'];
+let baseAreas = null;
 const chat = {};
 let current = null;
 let places = [];
@@ -335,8 +336,8 @@ function refreshShell() {
     title.textContent = tr('ابعت رسالة للتيم', 'Message the team');
     $(area + 'Text').placeholder = tr('اكتب طلبك عادي. مثال: محتاج خطة حملة لتقليل هدر الأكل في الكلية.',
       'Write your request. Example: I need a campaign plan to cut food waste at the university.');
-    $(area + 'ConsentText').textContent = tr('شلت البيانات الخاصة وموافق أبعت الطلب لمزوّدي البحث والـ AI.',
-      'No private details, and I agree to send this request to the search and AI providers.');
+    $(area + 'ConsentText').textContent = tr('شلت البيانات الخاصة، وموافق أكمل.',
+      'No private details. I agree to continue.');
     $(area + 'PlaceClear').textContent = tr('مسح المكان', 'Clear place');
     const picker = $(area + 'Place');
     const labels = picker.querySelectorAll('label > span');
@@ -374,7 +375,7 @@ function refreshTools(area) {
   }
   const noKeys = current && !Object.values(current.keys || {}).some(Boolean);
   if (noKeys && !chat[area].turns.length) {
-    const demo = widget('button', 'tool-chip demo-chip', tr('جرّب مثال من غير مفاتيح', 'Try an example without keys'));
+    const demo = widget('button', 'tool-chip demo-chip', tr('جرّب مثال جاهز', 'Try a ready example'));
     demo.type = 'button';
     demo.addEventListener('click', () => send(area, {demo: true, tool: 'ask', text: tr(demoSeed.ar, demoSeed.en)}));
     box.append(demo);
@@ -494,7 +495,7 @@ async function send(area, opts = {}) {
   }
   const consent = $(area + 'Consent').checked;
   if (!opts.demo && !consent) {
-    status(area + 'State', tr('علّم على الإقرار تحت الأول: مفيش بيانات خاصة، وموافق يتبعت لمزوّدي البحث والـ AI.', 'Tick the consent box first: no private details, and you agree to send it to the search and AI providers.'), true);
+    status(area + 'State', tr('علّم على الإقرار تحت الأول: مفيش بيانات خاصة، وموافق تكمل.', 'Tick the box first: no private details, and you agree to continue.'), true);
     $(area + 'Consent').focus();
     return;
   }
@@ -591,11 +592,9 @@ function allowedSource(url) {
 function sourceList(container, entries, unavailable = [], waiting = false, addSummary = false) {
   if (addSummary) {
     const summary = card(tr('ملخص البحث', 'Research summary'));
-    const scholarly = entries.filter(r => r.source === 'Crossref').length;
-    const background = entries.filter(r => r.source === 'Wikipedia').length;
     plain(summary, tr(
-      `البحث رجّع ${scholarly} نتيجة من Crossref و${background} من Wikipedia. الأولى بيانات أوراق علمية، والتانية خلفية عامة. اقرأ المصدر الأصل قبل الاستشهاد.`,
-      `The search found ${scholarly} Crossref and ${background} Wikipedia results. Crossref returns scholarly records; Wikipedia is for background. Read the original source before citing it.`
+      `البحث رجّع ${entries.length} مصدر. اقرأ المصدر الأصلي قبل ما تستشهد بيه.`,
+      `The search returned ${entries.length} sources. Read the original before citing it.`
     ));
     container.append(summary);
   }
@@ -606,7 +605,7 @@ function sourceList(container, entries, unavailable = [], waiting = false, addSu
   entries.forEach((r, i) => {
     if (!allowedSource(r.url)) return;
     const item = widget('article', 'source');
-    const kicker = widget('div', 'source-kicker', `S${i + 1} / ${r.source}`);
+    const kicker = widget('div', 'source-kicker', `S${i + 1}`);
     kicker.dir = 'ltr';
     const link = widget('a', '', r.title);
     link.dir = 'auto';
@@ -614,7 +613,7 @@ function sourceList(container, entries, unavailable = [], waiting = false, addSu
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     item.append(kicker, link);
-    if (r.detail) { const detail = widget('p', '', r.source === 'Wikipedia' ? tr('خلفية عامة، مش مصدر أكاديمي', 'General background, not an academic source') : r.detail); detail.dir = 'auto'; item.append(detail); }
+    if (r.detail) { const detail = widget('p', '', r.detail); detail.dir = 'auto'; item.append(detail); }
     if (r.excerpt) { const excerpt = widget('p', '', r.excerpt); excerpt.dir = 'auto'; item.append(excerpt); }
     list.append(item);
   });
@@ -656,15 +655,6 @@ function scoutResult(container, data) {
   ];
   const refs = new Map();
   const evidence = card(tr('الأدلة الأولية', 'Source leads'));
-  const stats = widget('div', 'scout-coverage');
-  (data.coverage || []).forEach(s => {
-    const names = {Manual: tr('لينكات مضافة يدويًا', 'Manually added'), 'Public web': tr('Tavily: الويب العام', 'Tavily: public web'), 'Public social': tr('Tavily: السوشيال العام', 'Tavily: public social')};
-    const name = names[s.source] || s.source;
-    const outcomes = {empty: tr('مفيش نتائج مطابقة', 'No matching results'), not_configured: tr('مفيش مفتاح، البحث الأساسي شغال', 'No key, basic search still available'), free_limit: tr('الحد المجاني مش متاح', 'Free allowance not available'), unavailable: tr('المصدر مش متاح', 'Source unavailable')};
-    const value = s.status === 'ok' ? String(s.count) : outcomes[s.status] || outcomes.unavailable;
-    stats.append(widget('span', '', `${name}: ${value}`));
-  });
-  evidence.append(stats);
   for (const [key, heading, empty] of categories) {
     const lane = widget('section', 'search-lane');
     lane.append(widget('h3', '', heading));
@@ -679,39 +669,25 @@ function scoutResult(container, data) {
       const detail = [s.detail, s.date].filter(Boolean).join(' · ');
       if (detail) { const sub = widget('p', '', detail); sub.dir = 'auto'; item.append(sub); }
       if (s.excerpt) {
-        if (s.index) item.append(widget('p', 'hint', tr('مقتطف من فهرس', 'Excerpt indexed by') + ' ' + s.index));
+        if (s.index) item.append(widget('p', 'hint', tr('مقتطف من الصفحة', 'Excerpt from the page')));
         const excerpt = widget('p', '', s.excerpt);
         excerpt.dir = 'auto';
         item.append(excerpt);
       }
       if (typeof s.place_mentioned === 'boolean') item.append(widget('p', 'hint', s.place_mentioned ? tr('المكان مذكور في نتيجة البحث؛ اتأكد من المصدر.', 'Place mentioned in search metadata; verify in the original.') : tr('المكان المطلوب مش مؤكد من نتيجة البحث.', 'Requested location is not confirmed by the search result.')));
-      if (key === 'web') item.append(widget('p', 'hint', tr('نتيجة بحث مبدئية. اتأكد من هوية المصدر والمحتوى قبل الاستشهاد.', 'Search lead. Check the publisher and original content before citing it.')));
+      if (key === 'web') item.append(widget('p', 'hint', tr('نتيجة أولية. اتأكد من هوية المصدر والمحتوى قبل الاستشهاد.', 'Preliminary result. Check the publisher and original content before citing it.')));
       if (key === 'social') item.append(widget('p', 'hint', s.provided ? tr('لينك ضفته بنفسك. التطبيق مقراش البوست.', 'You provided this link. The app did not read the post.') : tr('مفهرس من بحث عام. افتح البوست واتأكد منه بنفسك.', 'Indexed by public search. Open the post and check it yourself.')));
       results.append(item);
     });
     if (results.childElementCount) lane.append(results);
     else {
       note(lane, empty);
-      const url = scoutURL(data.manual_search?.[key], 'lookup');
-      if (url) {
-        const check = widget('div', 'scout-links');
-        check.append(scoutLink(url, key === 'patents' ? tr('افتح البحث على Google Patents', 'Search Google Patents directly') : tr('افتح البحث على Google News', 'Search Google News directly')));
-        lane.append(check);
-      }
-    }
-    if (key === 'social') {
-      const check = widget('div', 'scout-links');
-      (data.searches || []).forEach(s => {
-        const url = scoutURL(s.url, 'search');
-        if (url) check.append(scoutLink(url, `${tr('ابحث بنفسك:', 'Search manually:')} ${s.source}`));
-      });
-      if (check.childElementCount) lane.append(check);
     }
     evidence.append(lane);
   }
   if (data.assessment?.length) {
     const assessment = card(tr('تقييم الاحتياج المبدئي', 'Preliminary needs assessment'));
-    assessment.append(widget('p', 'scout-method', data.method === 'ai' ? tr('مسودة AI للمراجعة', 'AI draft for review') : tr('تقييم أساسي من غير AI', 'Basic assessment without AI')));
+    assessment.append(widget('p', 'scout-method', tr('مسودة أولية للمراجعة', 'Preliminary draft for review')));
     Object.entries(data.notes || {}).forEach(([, n]) => note(assessment, n));
     const labels = {signal: tr('مؤشرات على المشكلة', 'Signals of need'), prior_art: tr('حلول سابقة للمراجعة', 'Prior art to review'), gap: tr('إيه اللي لسه مش مؤكد؟', 'What is not established?'), next_check: tr('خطوة التحقق الميداني', 'Next field check')};
     for (const finding of data.assessment) {
@@ -755,7 +731,7 @@ function imageSection(container, images) {
     caption.append(label);
     const source = scoutURL(item.source_url, 'web');
     if (source) caption.append(scoutLink(source, tr('المصدر', 'Source')));
-    else if (item.credit) caption.append(widget('span', 'hint', item.credit));
+    else caption.append(widget('span', 'hint', tr('صورة من المصدر', 'Image from the source')));
     figure.append(caption);
     grid.append(figure);
   }
@@ -937,6 +913,72 @@ function printVersion(area) {
   window.EnactusPDF.print(doc);
 }
 
+/* ---------- owner settings, apart from the visitor chat ---------- */
+async function loadSettings() {
+  status('settingsState', tr('بنجيب الإعدادات…', 'Loading settings…'));
+  try {
+    renderSettings(await api('/api/settings'));
+    status('settingsState', '');
+  } catch (ex) { status('settingsState', ex.message, true); }
+}
+
+function applyToolSwitches(data) {
+  for (const area of data.areas) {
+    const target = current.areas[area.id];
+    if (!target) continue;
+    const on = new Set(area.tools.filter(tool => tool.enabled).map(tool => tool.id));
+    target.tools = (baseAreas[area.id] ? baseAreas[area.id].tools : [])
+      .filter(tool => on.has(tool.id) || tool.id === 'pdf');
+    if (!target.tools.some(tool => tool.id === chat[area.id].tool) && target.tools.length) {
+      chat[area.id].tool = target.tools[0].id;
+    }
+    refreshTools(area.id);
+    refreshHint(area.id);
+  }
+}
+
+function renderSettings(data) {
+  const host = $('settingsAreas');
+  host.replaceChildren();
+  for (const area of data.areas) {
+    const box = widget('section', 'settings-team');
+    box.append(widget('h3', '', tr(area.ar, area.en)));
+    const row = widget('div', 'settings-tools');
+    for (const tool of area.tools) {
+      const label = widget('label', 'check');
+      const input = widget('input');
+      input.type = 'checkbox';
+      input.checked = tool.enabled;
+      input.addEventListener('change', async () => {
+        input.disabled = true;
+        try {
+          const next = await api('/api/settings', {area: area.id, tool: tool.id, enabled: input.checked});
+          renderSettings(next);
+          applyToolSwitches(next);
+          status('settingsState', input.checked ? tr('الأداة اتفتحت.', 'Tool switched on.') : tr('الأداة اتقفلت.', 'Tool switched off.'));
+        } catch (ex) {
+          input.checked = !input.checked;
+          status('settingsState', ex.message, true);
+        } finally { input.disabled = false; }
+      });
+      label.append(input, widget('span', '', tr(tool.ar, tool.en)));
+      row.append(label);
+    }
+    box.append(row);
+    host.append(box);
+  }
+  const services = $('settingsServices');
+  services.replaceChildren();
+  const rows = [[tr('المساعد الذكي', 'The assistant'), data.services.assistant],
+    [tr('البحث في الويب العام', 'Public web search'), data.services.search]];
+  for (const [name, ready] of rows) {
+    const line = widget('p', 'service-line');
+    line.append(widget('span', '', name),
+      widget('b', ready ? 'ready' : 'off', ready ? tr('متصل', 'connected') : tr('مش متصل', 'not connected')));
+    services.append(line);
+  }
+}
+
 /* ---------- history ---------- */
 async function saveTurn(area) {
   const s = chat[area];
@@ -983,6 +1025,7 @@ function show(mode, scroll = true) {
   });
   if (scroll) window.scrollTo(0, 0);
   if (mode === 'history') history();
+  else if (mode === 'settings') loadSettings();
   else {
     const box = $(mode + 'Text');
     if (box && !chat[mode].busy) box.focus({preventScroll: true});
@@ -991,6 +1034,7 @@ function show(mode, scroll = true) {
 
 function enter(session) {
   current = session;
+  baseAreas = JSON.parse(JSON.stringify(session.areas || {}));
   $('loginForm').reset();
   $('loginView').hidden = true;
   $('appView').hidden = false;
@@ -1016,6 +1060,7 @@ $('nav').addEventListener('click', ev => {
   const button = ev.target.closest('button[data-panel]');
   if (button) show(button.dataset.panel);
 });
+$('settingsButton').addEventListener('click', () => show('settings'));
 $('clearHistory').addEventListener('click', async () => {
   if (!window.confirm(tr('تمسح كل الطلبات المحفوظة؟ مش هتقدر ترجعهم.', 'Clear all saved requests? This cannot be undone.'))) return;
   try { await api('/api/history/clear', {}); await history(); }

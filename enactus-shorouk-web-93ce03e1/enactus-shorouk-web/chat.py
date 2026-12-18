@@ -81,10 +81,10 @@ TOOL_LABELS = {
 
 TOOL_HINTS = {
     'ask': ('اكتب طلبك عادي، الفريق هيرتّب الشغل بنفسه.', 'Type your request, the team will organise the work.'),
-    'scout': ('وصف المشكلة والمدينة. بيرجع براءات وأخبار ولينكات عامة وصور من المصادر.', 'Describe the problem and the city. Returns patents, news, public links and images from the sources.'),
+    'scout': ('وصف المشكلة والمدينة، وهنرجّعلك أدلة ومصادر وصور توثّق الموضوع.', 'Describe the problem and the city. You get evidence, sources and images that document it.'),
     'validation': ('نفس البحث، بس بيركّز على إزاي تتأكد إن المشكلة حقيقية.', 'Same search, focused on how to check whether the problem is real.'),
     'assessment': ('نفس البحث، بس بيركّز على مين بيتأثر وقد إيه.', 'Same search, focused on who is affected and how much.'),
-    'research': ('مراجع علمية وخلفية عامة، من غير مفاتيح ولا كريدت.', 'Scholarly records and background, with no keys or credits.'),
+    'research': ('مراجع وخلفية عامة تفتحها وتقراها بنفسك.', 'References and background you can open and read yourself.'),
     'feedback': ('الصق تعليقات الناس، كل تعليق في سطر، من غير أسامي.', 'Paste comments, one per line, without names.'),
     'campaign': ('فكرة حملة، الجمهور، والهدف، ومقياس نجاح.', 'Campaign idea, audience, objective and a success measure.'),
     'design': ('بريف للمصمم: مقاس، ترتيب، ألوان، ومخرجات.', 'A designer brief: format, hierarchy, palette and deliverables.'),
@@ -129,13 +129,16 @@ def has_key():
         return False
 
 
-def catalog():
+def catalog(disabled=None):
     """What the browser needs to draw the chat shell, in both languages."""
     areas = {}
     for area, spec in AREAS.items():
         ar, en, intro_ar, intro_en = AREA_LABELS[area]
         tools = []
+        off = set((disabled or {}).get(area, []))
         for tid in (*spec['tools'], 'pdf'):
+            if tid in off:
+                continue
             label_ar, label_en = TOOL_LABELS[tid]
             hint_ar, hint_en = TOOL_HINTS.get(tid, ('', ''))
             tools.append({'id': tid, 'ar': label_ar, 'en': label_en,
@@ -261,5 +264,7 @@ def run(data, emit):
             if item['url'] not in {existing['url'] for existing in result['images']}:
                 result['images'].append(item)
     result['channels'] = channels(text, place, lang)
-    result['suggestions'] = suggestions(area, tool, text, lang)
+    off = set(data.get('disabled') or [])
+    result['suggestions'] = [item for item in suggestions(area, tool, text, lang)
+                             if item['tool'] not in off]
     return result

@@ -22,7 +22,8 @@
 <aside class="sidebar">
 <div class="brand" dir="ltr"><img alt="Enactus Shorouk Academy" height="58" src="/mark.svg?v=1.2" width="142"/></div>
 <nav aria-label="أقسام التطبيق" data-en-aria-label="App sections" id="nav"><button aria-current="page" data-panel="home" type="button"><span aria-hidden="true" class="nav-icon">01</span> <span data-en="Home">الرئيسية</span></button><button data-panel="projects" type="button"><span aria-hidden="true" class="nav-icon">02</span> <span data-en="Project Management">إدارة المشاريع</span></button><button data-panel="branding" type="button"><span aria-hidden="true" class="nav-icon">03</span> <span data-en="Branding">البراندينج</span></button><button data-panel="prfr" type="button"><span aria-hidden="true" class="nav-icon">04</span> <span data-en="PR &amp; FR">العلاقات العامة والتمويل</span></button><button data-panel="presentation" type="button"><span aria-hidden="true" class="nav-icon">05</span> <span data-en="Presentation">العروض</span></button><button data-panel="hr" type="button"><span aria-hidden="true" class="nav-icon">06</span> <span data-en="HR">الموارد البشرية</span></button><button data-panel="history" type="button"><span aria-hidden="true" class="nav-icon">07</span> <span data-en="History">السجل</span></button></nav>
-<div class="side-foot"><p><span class="side-dot"></span><span id="hostLabel"><span data-en="On your device">على جهازك</span></span></p><button class="quiet" id="logout" type="button"><span data-en="Sign out">تسجيل خروج</span> <span aria-hidden="true">↗</span></button></div>
+<div class="side-foot"><p><span class="side-dot"></span><span id="hostLabel"><span data-en="On your device">على جهازك</span></span></p><button class="quiet" id="settingsButton" type="button"><span data-en="Workspace settings">إعدادات المساحة</span> <span aria-hidden="true">⚙</span></button>
+<button class="quiet" id="logout" type="button"><span data-en="Sign out">تسجيل خروج</span> <span aria-hidden="true">↗</span></button></div>
 </aside>
 
 <main class="main-content" id="main">
@@ -33,6 +34,12 @@
 <section class="panel" hidden="" id="historyPanel">
 <header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="07 / History">٠٧ / السجل</span></p><h1><span data-en="Pick up where you left off.">ارجع للشغل اللي فات.</span></h1><p><span data-en="The last 25 chat turns you chose to save. Nothing is saved unless you ask for it.">آخر ٢٥ رد اخترت تحفظهم. مفيش حاجة بتتحفظ من غير ما تطلبها.</span></p></div></header>
 <section class="card standalone"><div class="card-head"><div><h2><span data-en="Saved work">الطلبات المحفوظة</span></h2><p class="hint" id="historyMode"></p></div><button class="secondary" id="clearHistory" type="button"><span data-en="Clear history">امسح السجل</span></button></div><p class="status" id="historyState" role="status"></p><div id="historyList"></div></section>
+</section>
+
+<section class="panel" hidden="" id="settingsPanel">
+<header class="hero compact"><div class="hero-copy"><p class="eyebrow"><span data-en="Owner settings">إعدادات المساحة</span></p><h1><span data-en="What the workspace runs on.">الشغل الداخلي للمساحة.</span></h1><p><span data-en="Tool switches and service status. Visitors see questions and answers only.">مفاتيح الأدوات وحالة الخدمات. الزائر بيشوف أسئلة وأجوبة بس.</span></p></div></header>
+<section class="card standalone"><div class="card-head"><div><h2><span data-en="Tools per team">الأدوات لكل تيم</span></h2><p class="hint"><span data-en="Switching a tool off hides it from the chat chips.">لو قفلت أداة، بتختفي من أزرار الشات.</span></p></div></div><p class="status" id="settingsState" role="status"></p><div id="settingsAreas"></div></section>
+<section class="card standalone"><h2><span data-en="Service status">حالة الخدمات</span></h2><div id="settingsServices"></div></section>
 </section>
 
 <footer class="page-footer"><span><span data-en="Private drafts. Nothing is published or sent for you.">مسودات خاصة. مفيش حاجة بتتنشر أو بتتبعت بدالك.</span></span><span dir="ltr">SEASON 2027</span></footer>

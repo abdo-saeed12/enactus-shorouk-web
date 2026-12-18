@@ -55,14 +55,14 @@ EN_WRITER = (
 def error_for(ex, lang):
     provider, code = ex.provider, ex.code
     if code in (401, 403):
-        return loc(lang, f'{provider}: المفتاح مش مقبول، أو الحساب مش مسموح له يستخدم الخدمة.', f'{provider}: The API key was rejected or the account cannot use this service.')
+        return loc(lang, 'الخدمة مش متاحة دلوقتي. جرّب تاني بعد شوية، أو كلّم صاحب المساحة.', 'The service is not available right now. Try again later.')
     if code == 429:
-        return loc(lang, f'{provider}: الحد أو السعة المتاحة خلصت. جرّب بعدين من غير تفعيل الدفع.', f'{provider}: Available capacity or your limit was reached. Try later without enabling billing.')
+        return loc(lang, 'الخدمة مشغولة دلوقتي. جرّب تاني بعد شوية.', 'The service is busy right now. Try again in a while.')
     if code == 404:
-        return loc(lang, f'{provider}: الموديل أو المسار مش متاح للحساب ده.', f'{provider}: The model or route is unavailable for this account.')
+        return loc(lang, 'الخدمة مش متاحة دلوقتي.', 'The service is not available right now.')
     if code == 0 and 'مفيش مفتاح' in ex.message:
-        return loc(lang, f'{provider}: ضيف مفتاح مجاني في keys.txt أو متغيرات البيئة.', f'{provider}: Add a free-tier key to keys.txt or the environment variables.')
-    return loc(lang, f'{provider}: الخدمة مرجّعتش نتيجة قابلة للاستخدام. جرّب تاني أو راجع إعدادات المفتاح.', f'{provider}: No usable response came back. Try again or check the API key settings.')
+        return loc(lang, 'المساحة محتاجة إعداد من صاحبها قبل ما تشتغل.', 'The workspace needs its owner to finish setup first.')
+    return loc(lang, 'مفيش رد قابل للاستخدام. جرّب تاني بعد شوية.', 'No usable response came back. Try again in a while.')
 
 
 def context():
@@ -118,7 +118,7 @@ def team_run(data, emit):
     notes = list(team.notes) if not demo else []
     sources = []
     if not demo and not team.has_key():
-        raise ValueError(loc(lang, 'ضيف مفتاح مجاني في keys.txt وشغّل الطلب تاني، أو جرّب وضع المثال من غير مفتاح.', 'Add a free-tier key in keys.txt and try again, or run the offline demo without a key.'))
+        raise ValueError(loc(lang, 'المساحة محتاجة إعداد من صاحبها قبل ما تشتغل.', 'The workspace needs its owner to finish setup first.'))
     if data.get('query') and not demo:
         emit('progress', loc(lang, 'بندور على مراجع مرتبطة بمصطلحات البحث…', 'Looking for sources matching the search terms…'))
         found = research.search(data['query'], lang)
@@ -219,7 +219,7 @@ def feedback(data, emit):
     result = {'count': len(rows), 'terms': [{'term': t, 'mentions': k}
               for t, k in tally.most_common(12) if k > 1], 'answer': '', 'notes': []}
     if data['use_ai']:
-        emit('progress', loc(lang, 'بنراجع الاحتياجات المتكررة مع Gemini…', 'Reviewing recurring needs with Gemini…'))
+        emit('progress', loc(lang, 'بنراجع الاحتياجات المتكررة…', 'Reviewing recurring needs…'))
         try:
             team = ai.Team(context='', language=lang)
             result['answer'] = team.ask('boss', RULES +

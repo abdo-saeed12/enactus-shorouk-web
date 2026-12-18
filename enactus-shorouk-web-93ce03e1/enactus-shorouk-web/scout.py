@@ -316,7 +316,7 @@ def run(data, emit):
     target, location = terms(query), terms(place)
     if not target:
         raise ValueError(loc(lang,'اكتب كلمتين أو أكتر عن المشكلة نفسها.','Enter at least two words about the problem itself.'))
-    emit('progress', loc(lang,'بندور على براءات وأخبار ولينكات عامة…','Searching patents, news and public links…'))
+    emit('progress', loc(lang,'بندور على أدلة ومصادر…','Looking for evidence and sources…'))
     groups = {'patents':[], 'news':[], 'social':[], 'web':[]}; coverage = {}; seen = set()
     provider = configured_provider()
     tasks = {'Google Patents': ('patents', patents), 'Google News': ('news', news)}
@@ -401,9 +401,9 @@ def run(data, emit):
                     json.dumps({'operator_problem':query,'place_requested':place,'search_signals':metadata,'tool_focus':focus},ensure_ascii=False))
                 parsed = safe_rows(cli.extract_json(result),groups,lang)
                 if parsed: assessment, method = parsed, 'ai'
-                else: notes.append(loc(lang,'رد الـ AI مكنش مرتبط بالأدلة بالشكل المطلوب. عرضنا تقييم أساسي.','The AI output did not meet the citation rules. Showing the basic assessment.'))
+                else: notes.append(loc(lang,'الملخص التلقائي مكنش مرتبط بالأدلة. عرضنا التقييم الأولي.','The automatic summary did not stay tied to the evidence. Showing the preliminary assessment.'))
             except Exception:  # Model failures must leave the sources and basic assessment usable.
-                notes.append(loc(lang,'ملخص Gemini مش متاح دلوقتي. لينكات البحث والتقييم الأساسي موجودين.','Gemini is unavailable. The source links and basic assessment are still available.'))
+                notes.append(loc(lang,'الملخص مش متاح دلوقتي. لينكات المصادر والتقييم الأولي موجودين.','The summary is unavailable right now. The source links and the preliminary assessment are still here.'))
     return {'groups':public,'coverage':coverage,'searches':searches,'manual_search':manual_search,'assessment':assessment,'method':method,'notes':notes,'focus':focus,
-            'images':[{'url':url,'title':title,'source_url':'','credit':'Tavily'}
+            'images':[{'url':url,'title':title,'source_url':'','credit':'source'}
                       for url,title in dict.fromkeys((im['url'], im['title']) for im in found_images)][:8]}

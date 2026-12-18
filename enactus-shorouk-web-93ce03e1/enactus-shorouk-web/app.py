@@ -23,6 +23,7 @@ import pipeline
 import places
 import research
 import scout
+import settings
 import spelling
 import workspace_tools
 from localization import langcode, loc
@@ -152,7 +153,7 @@ class App(ThreadingHTTPServer):
             if mode == 'team':
                 result = pipeline.team_run(data, emit)
             elif mode == 'research':
-                emit('progress', loc(lang, 'بندور في Crossref وWikipedia…', 'Searching Crossref and Wikipedia…'))
+                emit('progress', loc(lang, 'بندور على مراجع…', 'Looking for references…'))
                 result = research.search(data['text'], lang)
             elif mode == 'scout':
                 result = scout.run(data, emit)
@@ -247,6 +248,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(401, {'error': self.tr('سجّل الدخول الأول.', 'Sign in first.')})
         if path == '/api/session':
             return self.session(sid)
+        if path == '/api/settings':
+            return self.json(200, self.settings_view())
         if path == '/api/history':
             with self.server.lock:
                 result = list(reversed(self.server.history))
@@ -270,7 +273,8 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, UnicodeError):
             keys = {}
         self.json(200, {'csrf': token, 'agents': pipeline.AGENTS, 'english_agents': pipeline.ENGLISH_AGENTS, 'keys': keys,
-                        'hosted': self.server.hosted, 'areas': chat.catalog(), 'places': places.list_all()}, cookie)
+                        'hosted': self.server.hosted, 'areas': chat.catalog(settings.disabled()),
+                        'places': places.list_all()}, cookie)
 
     def payload(self):
         if self.headers.get_content_type() != 'application/json' or self.headers.get('Transfer-Encoding'):
@@ -310,6 +314,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.session(sid, self.cookie(sid, SESSION_SECONDS))
         finally:
             self.server.login_lock.release()
+
+    def settings_view(self):
+        try:
+            keys = ai.load_keys()
+        except (OSError, UnicodeError):
+            keys = {}
+        services = {'assistant': any(keys.values()),
+                    'search': bool(os.environ.get('TAVILY_API_KEY', '').strip())}
+        off = settings.disabled()
+        areas = []
+        for area, spec in chat.AREAS.items():
+            label_ar, label_en = chat.AREA_LABELS[area][0], chat.AREA_LABELS[area][1]
+            areas.append({'id': area, 'ar': label_ar, 'en': label_en,
+                          'tools': [{'id': tool, 'ar': chat.TOOL_LABELS[tool][0],
+                                     'en': chat.TOOL_LABELS[tool][1],
+                                     'enabled': tool not in set(off.get(area, []))}
+                                    for tool in spec['tools']]})
+        return {'areas': areas, 'services': services}
 
     def save_history_entry(self, sid, data):
         """Save one finished chat turn, only when the operator asks for it."""
@@ -367,6 +389,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(200, {'ok': True})
         if path == '/api/history/add':
             return self.save_history_entry(sid, data)
+        if path == '/api/settings':
+            area, tool, enabled = data.get('area'), data.get('tool'), data.get('enabled')
+            if not isinstance(area, str) or not isinstance(tool, str) or not isinstance(enabled, bool):
+                return self.json(400, {'error': self.tr('الإعداد مش مكتمل.', 'Incomplete setting.')})
+            try:
+                settings.set_enabled(area, tool, enabled)
+            except ValueError:
+                return self.json(400, {'error': self.tr('الأداة مش معروفة.', 'Unknown tool.')})
+            return self.json(200, self.settings_view())
         if path != '/api/jobs':
             return self.json(404, {'error': self.tr('العنوان مش موجود.', 'Address not found.')})
         try:
@@ -409,7 +440,10 @@ def validate(data, lang='ar'):
                 r'https?://|@|(?:\d[ .+()-]*){7,}', text + ' ' + (place['ar'] if place else ''), re.I):
             raise ValueError(loc(lang, 'اكتب موضوع عام من غير لينكات أو حسابات أو أرقام شخصية في البحث.',
                                  'Enter a general topic without links, handles or personal numbers in your search terms.'))
-        params.update(area=area, tool=tool, place=place, demo=demo, save=False)
+        if tool in settings.disabled(area):
+            raise ValueError(loc(lang, 'الأداة دي مقفولة من إعدادات المساحة.', 'That tool is switched off in the workspace settings.'))
+        params.update(area=area, tool=tool, place=place, demo=demo, save=False,
+                      disabled=settings.disabled(area))
     if mode == 'team':
         agent, query = data.get('agent', 'auto'), data.get('query', '')
         if not isinstance(agent, str) or (agent != 'auto' and agent not in pipeline.AGENTS):
@@ -484,6 +518,7 @@ def main():
             address = ('127.0.0.1', args.port)
             origin = f'http://127.0.0.1:{args.port}'
             origins = {origin, f'http://localhost:{args.port}'}
+        settings.load()
         with App(address, origins, salt, hashed, hosted) as server:
             print(f'Enactus Shorouk • {origin}', flush=True)
             if not hosted and not args.no_browser:
