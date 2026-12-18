@@ -284,7 +284,7 @@ def pick_sources(rows, lang):
             continue
         title = clean_text(row.get('title'), 190)
         content = clean_text(row.get('content'), CONTENT_CHARS)
-        if not title or len(content) < 120:
+        if not title or len(content) < 120 or re.match(r'^https?://', title):
             continue
         key_url = url.rstrip('/').lower()
         key_title = re.sub(r'[^a-z\u0621-\u064a0-9 ]', '', title.lower())[:70]
