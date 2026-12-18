@@ -11,6 +11,7 @@ from urllib.parse import urlencode, urlsplit
 import ai
 import pipeline
 import places
+import images
 import research
 import scout
 import session_deck
@@ -304,6 +305,15 @@ def run(data, emit):
                 break
             if item['url'] not in {existing['url'] for existing in result['images']}:
                 result['images'].append(item)
+        if len(result['images']) < 3:
+            # One freely licensed photo that matches the request, credited where it is shown.
+            for item in images.search(' '.join(text.split()[:6]), 4):
+                if len(result['images']) >= 6:
+                    break
+                if item['url'] not in {existing['url'] for existing in result['images']}:
+                    result['images'].append({'url': item['url'], 'title': item['title'],
+                                             'source_url': item['page_url'],
+                                             'credit': images.credit(item)})
     result['channels'] = channels(text, place, lang)
     off = set(data.get('disabled') or [])
     result['suggestions'] = [item for item in suggestions(area, tool, text, lang)

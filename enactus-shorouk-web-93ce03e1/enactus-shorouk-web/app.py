@@ -187,11 +187,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass  # Request URLs, user inputs and secrets are not logged.
 
-    def reply(self, status, body=b'', mime='application/json', cookie=None):
+    def reply(self, status, body=b'', mime='application/json', cookie=None, extra=None):
         self.send_response(status)
         self.send_header('Content-Type', mime if mime == 'font/woff2' else mime + '; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
-        self.send_header('Cache-Control', 'no-store')
+        for name, value in (extra or {}).items():
+            self.send_header(name, value)
+        if not extra:
+            self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('X-Frame-Options', 'DENY')
         self.send_header('Referrer-Policy', 'no-referrer')
@@ -204,6 +207,33 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(body)
             except (OSError, TimeoutError):
                 pass
+
+    def proxy_image(self):
+        """Photos for the deck are fetched here so the browser can draw them on the
+        slides without tripping over another site's cross-origin rules."""
+        from urllib.error import HTTPError, URLError
+        from urllib.parse import parse_qs, urlencode, urlsplit as split
+        from urllib.request import Request, urlopen
+        target = parse_qs(urlsplit(self.path).query).get('u', [''])[0]
+        try:
+            parts = split(target)
+        except ValueError:
+            return self.json(400, {'error': self.tr('اللينك مش سليم.', 'That link is not valid.')})
+        host = (parts.hostname or '').lower()
+        if (parts.scheme != 'https' or not host or parts.username or parts.password or parts.port
+                or len(target) > 1200 or not re.fullmatch(r'(?:[a-z0-9-]+\.)+[a-z]{2,24}', host)
+                or host.endswith(('.local', '.internal', '.localhost', '.test', '.invalid', '.example', '.onion'))):
+            return self.json(400, {'error': self.tr('اللينك مش مسموح.', 'That link is not allowed.')})
+        try:
+            request = Request(target, headers={'User-Agent': 'EnactusShoroukWeb/1.0', 'Accept': 'image/*'})
+            with urlopen(request, timeout=12) as response:
+                mime = (response.headers.get('Content-Type') or '').split(';')[0].strip().lower()
+                if not mime.startswith('image/'):
+                    raise ValueError('not an image')
+                body = response.read(6_000_000)
+        except (HTTPError, URLError, OSError, ValueError, TimeoutError):
+            return self.json(502, {'error': self.tr('الصورة مجابتش.', 'The photo did not load.')})
+        return self.reply(200, body, mime, extra={'Cache-Control': 'private, max-age=86400'})
 
     def json(self, status, item, cookie=None):
         self.reply(status, json.dumps(item, ensure_ascii=False).encode('utf-8'), cookie=cookie)
@@ -248,6 +278,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(401, {'error': self.tr('سجّل الدخول الأول.', 'Sign in first.')})
         if path == '/api/session':
             return self.session(sid)
+        if path == '/api/img':
+            return self.proxy_image()
         if path == '/api/settings':
             return self.json(200, self.settings_view())
         if path == '/api/history':
@@ -443,6 +475,7 @@ def validate(data, lang='ar'):
         if tool in settings.disabled(area):
             raise ValueError(loc(lang, 'الأداة دي مقفولة من إعدادات المساحة.', 'That tool is switched off in the workspace settings.'))
         params.update(area=area, tool=tool, place=place, demo=demo, save=False,
+                      want_images=data.get('want_images') is True,
                       disabled=settings.disabled(area))
     if mode == 'team':
         agent, query = data.get('agent', 'auto'), data.get('query', '')

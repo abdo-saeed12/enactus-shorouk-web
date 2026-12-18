@@ -21,7 +21,7 @@
       example: 'A worked example', mistakes: 'Common mistakes', execution: 'How to run it',
       checklist: 'Checklist', discuss: 'For discussion', limits: 'What the data cannot tell us', ladderTitle: 'How it builds up',
       anatomyTitle: 'The anatomy of the plan', compareTitle: 'Budget against actual',
-      causeTitle: 'Why the number moved', strategy: 'Strategy'},
+      causeTitle: 'Why the number moved', strategy: 'Strategy', photo: 'Photo: '},
     ar: {contents: 'في الملف', sections: 'أقسام', sources: 'المصادر', steps: 'خطوات جاية',
       findings: 'النتائج', chart: 'النتائج حسب النوع', citations: 'الاستشهادات', section: 'قسم',
       templates: {brief: 'ملف جلسة', assessment: 'تقييم احتياج', campaign: 'ملف حملة', deck: 'ملف عرض'},
@@ -31,7 +31,7 @@
       example: 'مثال محسوب', mistakes: 'أخطاء شائعة', execution: 'خطوات التنفيذ',
       checklist: 'قائمة تحقق', discuss: 'للنقاش', limits: 'حدود البيانات', ladderTitle: 'إزاي الفكرة بتكبر',
       anatomyTitle: 'تشريح الخطة', compareTitle: 'الميزانية مقابل الفعلي',
-      causeTitle: 'ليه الرقم اتحرك', strategy: 'استراتيجية'},
+      causeTitle: 'ليه الرقم اتحرك', strategy: 'استراتيجية', photo: 'صورة: '},
   };
 
   let slides = [], ctx = null, docRef = null, t = T.en, pal = PALETTES.brief, rtl = false;
@@ -1123,41 +1123,150 @@
     }
   }
 
-  function renderSessionDeck(deck, doc) {
+  async function renderSessionDeck(deck, doc) {
     const entries = [];
     docRef.subject = deck.subject || docRef.subject;
     docRef.lede = deck.lede || docRef.lede;
     coverSlide();
+    const cover = await withPhoto(deck, 'cover');
+    if (cover) placePhoto(slides[0], cover);
+    const shot = async (key, index, from) => {
+      const photo = await withPhoto(deck, key, index);
+      if (!photo) return;
+      for (const canvas of slides.slice(from)) {
+        if (placePhoto(canvas, photo)) return;
+      }
+    };
     const icons = ['doc', 'chart', 'steps'];
     const note = (title, before) => entries.push({title, slide: slides[before]});
     if (deck.ladder && deck.ladder.steps && deck.ladder.steps.length >= 3) {
       let before = slides.length;
       ladderDiagram(deck.ladder.title, deck.ladder.steps);
       note(deck.ladder.title || t.ladderTitle, before);
+      await shot('ladder', null, before);
     }
     if (deck.anatomy && deck.anatomy.labels && deck.anatomy.labels.length >= 3) {
       let before = slides.length;
       anatomySlide(deck.anatomy.title, deck.anatomy.center, deck.anatomy.labels);
       note(deck.anatomy.title || t.anatomyTitle, before);
     }
-    (deck.strategies || []).forEach((strategy, i) => {
+    for (const [i, strategy] of (deck.strategies || []).entries()) {
       const before = slides.length;
       if (strategySlides(strategy, i)) note(strategy.name, before);
-    });
+      await shot('strategies', i, before);
+    }
     if (deck.compare && deck.compare.rows && deck.compare.rows.length >= 2) {
       let before = slides.length;
       compareSlide(deck.compare.title, deck.compare.columns, deck.compare.rows, deck.compare.note);
       note(deck.compare.title || t.compareTitle, before);
+      await shot('compare', null, before);
     }
     if (deck.cause && deck.cause.cause && deck.cause.effect) {
       let before = slides.length;
       causeSlide(deck.cause.title, deck.cause.cause, deck.cause.effect, deck.cause.concept);
       note(deck.cause.title || t.causeTitle, before);
+      await shot('cause', null, before);
     }
-    if (deck.checklist && deck.checklist.length) markedList(t.checklist, null, deck.checklist, 'check');
-    if (deck.questions && deck.questions.length) questionsSlide(t.discuss, deck.questions);
-    if (deck.limits && deck.limits.length) markedList(t.limits, null, deck.limits, 'cross');
+    if (deck.checklist && deck.checklist.length) {
+      const before = slides.length;
+      markedList(t.checklist, null, deck.checklist, 'check');
+      await shot('checklist', null, before);
+    }
+    if (deck.questions && deck.questions.length) {
+      const before = slides.length;
+      questionsSlide(t.discuss, deck.questions);
+      await shot('questions', null, before);
+    }
+    if (deck.limits && deck.limits.length) {
+      const before = slides.length;
+      markedList(t.limits, null, deck.limits, 'cross');
+      await shot('limits', null, before);
+    }
     return entries;
+  }
+
+
+  /* ---------- photos: only where a slide has room for one ---------- */
+  function loadPhoto(url) {
+    return new Promise(resolve => {
+      if (!url) return resolve(null);
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = '/api/img?u=' + encodeURIComponent(url);
+    });
+  }
+
+  function bandFree(canvas, x, y, w, h) {
+    const g = canvas.getContext('2d');
+    let data;
+    try { data = g.getImageData(x, y, w, h).data; } catch { return false; }
+    const base = [data[0], data[1], data[2]];
+    for (let row = 0; row < h; row += 6) {
+      for (let col = 0; col < w; col += 6) {
+        const i = (row * w + col) * 4;
+        if (Math.abs(data[i] - base[0]) > 9 || Math.abs(data[i + 1] - base[1]) > 9
+            || Math.abs(data[i + 2] - base[2]) > 9) return false;
+      }
+    }
+    return true;
+  }
+
+  const PHOTO_BANDS = [
+    {w: 620, h: 250, y: 462},
+    {w: 540, h: 210, y: 496},
+    {w: 560, h: 260, y: 300},
+    {w: 470, h: 165, y: 580},
+  ];
+
+  function placePhoto(canvas, photo) {
+    if (!photo || !photo.image) return false;
+    const img = photo.image;
+    for (const band of PHOTO_BANDS) {
+      if (band.y + band.h + 30 > BODY_BOTTOM) continue;
+      const x = rtl ? M : W - M - band.w;
+      if (!bandFree(canvas, x, band.y, band.w, band.h)) continue;
+      const g = canvas.getContext('2d');
+      g.save();
+      g.beginPath();
+      g.roundRect(x, band.y, band.w, band.h, 16);
+      g.clip();
+      const scale = Math.max(band.w / img.width, band.h / img.height);
+      const dw = img.width * scale, dh = img.height * scale;
+      g.drawImage(img, x + (band.w - dw) / 2, band.y + (band.h - dh) / 2, dw, dh);
+      g.restore();
+      g.strokeStyle = pal.gold;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.roundRect(x, band.y, band.w, band.h, 16);
+      g.stroke();
+      if (photo.credit) {
+        const line = (t.photo || 'Photo: ') + photo.credit;
+        const size = 14;
+        g.font = font(size, 500);
+        g.fillStyle = MUTED;
+        g.textAlign = rtl ? 'right' : 'left';
+        g.fillText(clip(line, 74), rtl ? x + band.w : x, band.y + band.h + 22);
+        g.textAlign = 'left';
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function photosOf(deck) {
+    const list = (deck && deck.images) || {};
+    const wanted = [list.cover, list.ladder, list.compare, list.cause, list.checklist, list.questions,
+      list.limits].concat(list.strategies || []);
+    return wanted.filter(item => item && item.url);
+  }
+
+  async function withPhoto(deck, key, index) {
+    const list = (deck && deck.images) || {};
+    const item = index == null ? list[key] : (list.strategies || [])[index];
+    if (!item || !item.url) return null;
+    const image = await loadPhoto(item.url);
+    return image ? {image, credit: item.credit || ''} : null;
   }
 
   /* ---------- data ---------- */
@@ -1218,7 +1327,7 @@
     slides = [];
     const sessionDeck = doc.deck && doc.deck[doc.lang];
     if (sessionDeck) {
-      const entries = renderSessionDeck(sessionDeck, doc);
+      const entries = await renderSessionDeck(sessionDeck, doc);
       const list = numberSources(doc.turns);
       if (list.length) sourcesSlide(list);
       agendaSlide([]);

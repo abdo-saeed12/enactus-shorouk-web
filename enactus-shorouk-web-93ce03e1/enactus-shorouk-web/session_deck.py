@@ -14,6 +14,7 @@ import time
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 import ai
+import images
 from localization import loc
 from scout_search import configured_provider
 
@@ -552,6 +553,63 @@ def write_deck(team, request, findings, sources, lang, emit):
     return sanitise_deck(doc, findings, sources)
 
 
+def photo_terms(deck):
+    """One search term per section, taken from the deck's own wording."""
+    terms = {'cover': deck.get('subject') or '', 'checklist': '', 'questions': deck.get('subject') or '',
+             'limits': deck.get('subject') or '', 'compare': '', 'cause': '', 'ladder': '', 'strategies': []}
+    ladder = deck.get('ladder') or {}
+    if ladder.get('title'):
+        terms['ladder'] = ' '.join([ladder['title']] + [str(step.get('title') or '') for step in
+                                                       (ladder.get('steps') or [])[:2]])
+    for strategy in deck.get('strategies') or []:
+        terms['strategies'].append(' '.join(filter(None, [strategy.get('name') or '',
+                                                          str(strategy.get('what') or '')[:80]])))
+    terms['compare'] = (deck.get('compare') or {}).get('title') or ''
+    terms['cause'] = (deck.get('cause') or {}).get('title') or (deck.get('cause') or {}).get('effect') or ''
+    return terms
+
+
+def attach_images(decks, lang, notes, sources, emit):
+    """Photos for the slides that have room for one, credited and licensed."""
+    if not decks:
+        return
+    base = decks.get('en') or decks.get('ar')
+    terms = photo_terms(base)
+    wanted = [('cover', terms['cover']), ('ladder', terms['ladder']), ('compare', terms['compare']),
+              ('cause', terms['cause']), ('checklist', terms['checklist']),
+              ('questions', terms['questions']), ('limits', terms['limits'])]
+    wanted += [(f'strategies:{index}', term) for index, term in enumerate(terms['strategies'])]
+    emit('progress', loc(lang, 'بندوّر على صور مصرّح باستخدامها للسلايدات…',
+                         'Looking for photos we are allowed to reuse…'))
+    found, used = {}, set()
+    for key, term in wanted:
+        rows = images.search(term, 6, exclude=used)
+        if not rows:
+            continue
+        pick = rows[0]
+        used.add(pick['url'])
+        pick['credit'] = images.credit(pick)
+        found[key] = pick
+    if not found:
+        notes.append(loc(lang, 'مفيش صور رجعت من البحث، فالملف طلع من غير صور.',
+                         'The photo search returned nothing, so the deck went out without photos.'))
+        return
+    number = max([s.get('number') or 0 for s in sources] + [0])
+    for item in found.values():
+        number += 1
+        host = urlsplit(item['page_url']).hostname or ''
+        sources.append({'number': number, 'title': item['credit'] or item['title'] or 'photo',
+                        'url': item['page_url'] or item['url'], 'host': host, 'kind': 'photo'})
+    for deck in decks.values():
+        deck['images'] = {'cover': found.get('cover'), 'ladder': found.get('ladder'),
+                          'compare': found.get('compare'), 'cause': found.get('cause'),
+                          'checklist': found.get('checklist'), 'questions': found.get('questions'),
+                          'limits': found.get('limits'),
+                          'strategies': [found.get(f'strategies:{i}') for i in range(len(terms['strategies']))]}
+    emit('images', [{'credit': item['credit'], 'url': item['page_url'] or item['url']}
+                    for item in found.values()])
+
+
 # ---------------------------------------------------------------- entry point
 def build(data, emit):
     lang, request = data['language'], data['text']
@@ -605,6 +663,12 @@ def build(data, emit):
     if not decks:
         raise ValueError(loc(lang, 'الكتابة فشلت في اللغتين، فمفيش ملف يتعمل.',
                              'Writing failed in both languages, so there is no deck to build.'))
+
+    if data.get('want_images'):
+        try:
+            attach_images(decks, lang, notes, sources, emit)
+        except Exception as ex:
+            notes.append(loc(lang, f'الصور متجابتش: {str(ex)[:120]}', f'The photos did not load: {str(ex)[:120]}'))
 
     primary = 'ar' if 'ar' in decks and deck_score(decks['ar']) >= deck_score(decks.get('en', decks['ar'])) else 'en'
     answer_parts = []

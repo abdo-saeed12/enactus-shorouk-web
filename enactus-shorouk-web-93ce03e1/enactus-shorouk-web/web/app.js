@@ -208,6 +208,15 @@ function panelFor(area) {
   picker.append(govLabel, cityLabel, placeClear);
   placeRow.append(placeToggle, picker);
   const sendRow = widget('div', 'chat-send-row');
+  const photoLabel = widget('label', 'check photo-check');
+  photoLabel.id = area + 'PhotoLabel';
+  photoLabel.hidden = true;
+  const photo = widget('input');
+  photo.type = 'checkbox';
+  photo.id = area + 'Photos';
+  const photoText = widget('span', '', '');
+  photoText.id = area + 'PhotoText';
+  photoLabel.append(photo, photoText);
   const consentLabel = widget('label', 'check');
   consentLabel.id = area + 'ConsentLabel';
   const consent = widget('input');
@@ -219,7 +228,7 @@ function panelFor(area) {
   const send = widget('button', 'primary chat-send');
   send.type = 'submit';
   send.append(widget('span', '', tr('إرسال', 'Send')), widget('span', 'action-arrow', '←'));
-  sendRow.append(consentLabel, send);
+  sendRow.append(photoLabel, consentLabel, send);
   const state = widget('p', 'status');
   state.id = area + 'State';
   state.setAttribute('role', 'status');
@@ -267,6 +276,7 @@ function buildChatShell(session) {
       gov.append(option);
     }
     fillCities(area);
+    rememberPhotos(area);
   }
   refreshShell();
 }
@@ -338,6 +348,7 @@ function refreshShell() {
       'Write your request. Example: I need a campaign plan to cut food waste at the university.');
     $(area + 'ConsentText').textContent = tr('شلت البيانات الخاصة، وموافق أكمل.',
       'No private details. I agree to continue.');
+    $(area + 'PhotoText').textContent = tr('عايز صور', 'Add photos');
     $(area + 'PlaceClear').textContent = tr('مسح المكان', 'Clear place');
     const picker = $(area + 'Place');
     const labels = picker.querySelectorAll('label > span');
@@ -346,6 +357,7 @@ function refreshShell() {
     const send = panel.querySelector('.chat-send span');
     if (send) send.textContent = tr('إرسال', 'Send');
     $(area + 'Badge').textContent = toolLabel(area);
+    refreshPhotoCheck(area);
     const gov = $(area + 'Gov');
     if (gov.options.length && gov.options[0].value === '') gov.options[0].textContent = tr('كل المحافظات', 'All governorates');
     fillCities(area);
@@ -395,6 +407,24 @@ function setTool(area, tool) {
   $(area + 'Badge').textContent = toolLabel(area);
   refreshTools(area);
   refreshHint(area);
+  refreshPhotoCheck(area);
+}
+
+function rememberPhotos(area) {
+  const box = $(area + 'Photos');
+  if (!box) return;
+  try {
+    box.checked = localStorage.getItem('enactusPhotos') === '1';
+  } catch {}
+  box.addEventListener('change', () => {
+    try { localStorage.setItem('enactusPhotos', box.checked ? '1' : '0'); } catch {}
+  });
+}
+
+function refreshPhotoCheck(area) {
+  const label = $(area + 'PhotoLabel');
+  if (!label) return;
+  label.hidden = chat[area].tool !== 'session';
 }
 
 function refreshHint(area) {
@@ -530,6 +560,7 @@ async function send(area, opts = {}) {
   try {
     const {id} = await api('/api/jobs', {
       mode: 'chat', area, tool, text, place: s.place, consent,
+      want_images: tool === 'session' && Boolean($(area + 'Photos') && $(area + 'Photos').checked),
       demo: Boolean(opts.demo),
     });
     await watch(area, id);
