@@ -548,9 +548,13 @@
       if (!line) continue;
       if (isSummarized(line)) {
         if (!pointerDone) {
-          const text = docRef.lang === 'en'
-            ? `The full list is on page ${summaryPage}.`
-            : `القائمة الكاملة في صفحة ${summaryPage}.`;
+          const bodyRtl = AR.test(`${turn.prompt || ''} ${turn.answer || ''}`);
+          const onSummaryPage = pages.length === summaryPage;
+          const text = bodyRtl
+            ? (onSummaryPage ? 'القائمة الكاملة في الملخص فوق.'
+              : `القائمة الكاملة في صفحة ${summaryPage}.`)
+            : (onSummaryPage ? 'The full list is in the summary above.'
+              : `The full list is on page ${summaryPage}.`);
           paragraph(text, {size: 20, color: C.brass, leading: 1.6, gap: 14});
           pointerDone = true;
         }
